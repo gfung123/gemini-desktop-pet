@@ -8,7 +8,7 @@ https://github.com/user-attachments/assets/b71de59b-fc11-4049-9d88-16c4e4dd1d84
 
 ## 快速下載與開始使用
 
-前往 **[GitHub Releases（最新版本）](https://github.com/gfung612/gemini-desktop-pet/releases/latest)** 下載：
+前往 **[GitHub Releases（最新版本）](https://github.com/gfung123/gemini-desktop-pet/releases/latest)** 下載：
 
 1. 下載並執行 **`Gemini-Pet-Setup-1.0.0.exe`** 安裝（或下載免安裝版 **`Gemini-Pet-1.0.0-win.zip`**，解壓後直接執行 `Gemini Pet.exe`）。
    - > **Windows SmartScreen 提示**：因未購買付費程式碼簽章憑證，首次執行若跳出「Windows 已保護您的電腦」，請點選「**其他資訊 → 仍要執行**」。

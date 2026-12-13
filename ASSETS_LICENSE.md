@@ -1,6 +1,6 @@
 # Assets & Media License / 角色美術與模型資產協議
 
-Copyright (c) 2026 gfung612.
+Copyright (c) 2026 gfung123.
 
 This repository uses a **Dual-Scope Licensing Model** separating **Source Code** from **Character Artwork, Model Assets, and App Icons**:
 

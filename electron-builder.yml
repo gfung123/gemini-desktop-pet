@@ -1,6 +1,6 @@
-appId: com.gfung612.gemini-pet
+appId: com.gfung123.gemini-pet
 productName: Gemini Pet
-copyright: Copyright (c) 2026 gfung612
+copyright: Copyright (c) 2026 gfung123
 directories:
   output: release
   buildResources: build

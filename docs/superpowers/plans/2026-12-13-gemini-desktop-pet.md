@@ -327,7 +327,7 @@ Configure PyInstaller with `--onedir`, `--noconsole`, `--name gemini-sidecar`, `
 - [ ] **Step 2: Create `electron-builder.yml` and user `README.md`**
 
 Configure `electron-builder.yml` with:
-- `appId: com.gfung612.gemini-pet`, `productName: Gemini Pet`
+- `appId: com.gfung123.gemini-pet`, `productName: Gemini Pet`
 - `files`: `dist/**/*`, `electron/**/*`, `package.json`, `node_modules/**/*` (excluding `sidecar/**`, `tests/**`, `docs/**`)
 - `asarUnpack`: `node_modules/koffi/**/*`
 - `extraResources`: `{ from: "sidecar/dist/gemini-sidecar", to: "sidecar" }`

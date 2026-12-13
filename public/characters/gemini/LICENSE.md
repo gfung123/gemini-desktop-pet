@@ -1,6 +1,6 @@
 # Gemini Character Pack Assets License / Gemini 角色包美術資產協議
 
-Copyright (c) 2026 gfung612.
+Copyright (c) 2026 gfung123.
 
 All character artwork, layered PNG parts, portrait, and rig data under `public/characters/gemini/**` (`rig.json`, `avatar.png`, `parts/**`) are licensed under:
 
