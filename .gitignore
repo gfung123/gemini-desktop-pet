@@ -1,0 +1,12 @@
+node_modules/
+dist/
+release/
+.superpowers/
+sidecar/.venv/
+sidecar/build/
+sidecar/dist/
+sidecar/__pycache__/
+sidecar/tests/__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db

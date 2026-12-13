@@ -1,0 +1,45 @@
+{
+  "name": "gemini-desktop-pet",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Standalone Windows Live2D Desktop Pet for Gemini with Firefox-cookie Gemini chat",
+  "main": "electron/main.cjs",
+  "type": "module",
+  "scripts": {
+    "dev:web": "vite --config config/vite.config.ts",
+    "build:web": "tsc --noEmit && vite build --config config/vite.config.ts",
+    "build:icon": "node scripts/generate-icon.mjs",
+    "build:sidecar": "sidecar\\.venv\\Scripts\\python.exe sidecar/build_sidecar.py",
+    "start:electron": "electron .",
+    "test": "node --test tests/*.test.mjs",
+    "dist:win": "npm run build:icon && npm run build:web && npm run build:sidecar && electron-builder --win --config electron-builder.yml"
+  },
+  "dependencies": {
+    "koffi": "^2.10.3",
+    "lucide-react": "^0.577.0",
+    "pinyin-pro": "^3.29.5",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "ws": "^8.18.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.7",
+    "@types/node": "^22.15.3",
+    "@types/react": "^19.1.2",
+    "@types/react-dom": "^19.1.2",
+    "@types/ws": "^8.18.1",
+    "@vitejs/plugin-react": "^4.5.0",
+    "electron": "^35.1.5",
+    "electron-builder": "^26.0.12",
+    "pngjs": "^7.0.0",
+    "tailwindcss": "^4.1.7",
+    "typescript": "~5.9.3",
+    "vite": "^6.3.5"
+  },
+  "allowScripts": {
+    "electron@35.7.5": true,
+    "koffi@2.16.4": true,
+    "esbuild@0.25.12": true,
+    "electron-winstaller@5.4.0": true
+  }
+}

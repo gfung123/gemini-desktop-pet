@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "id": "gemini",
+  "order": 2,
+  "accent": "#7C6CF6",
+  "assetBase": "./characters/gemini",
+  "rig": "rig.json",
+  "avatar": {
+    "candidates": ["avatar.png", "parts/face_base.png"],
+    "badgeStyle": "portrait"
+  },
+  "render": {
+    "bangsShadow": {
+      "alpha": 0.14,
+      "offsetY": 8.0
+    },
+    "eyeGaze": {
+      "irisX": 8.5,
+      "irisUpY": 5.5,
+      "irisDownY": 5.5,
+      "pupilX": 13.5,
+      "pupilUpY": 8.5,
+      "pupilDownY": 8.5,
+      "highlightMainX": 11.5,
+      "highlightMainY": 7.5,
+      "highlightSubX": 7.5,
+      "highlightSubY": 5.0
+    }
+  },
+  "license": "CC-BY-NC-ND-4.0",
+  "i18n": {
+    "zh-CN": {
+      "name": "Gemini",
+      "studioTitle": "Gemini Studio",
+      "tagline": "星芒猫耳 Q 版 · 2×/4× 高清精模",
+      "featureHint": "粉金异色果冻眼、独立瞳孔、猫耳呆毛与蓬松猫尾物理联动",
+      "keywords": "gemini 星空 猫耳 异色瞳 q版 三头身 四芒星 换角色 switch character"
+    },
+    "zh-TW": {
+      "name": "Gemini",
+      "studioTitle": "Gemini Studio",
+      "tagline": "星芒貓耳 Q 版 · 2×/4× 高清精模",
+      "featureHint": "粉金異色果凍眼、獨立瞳孔、貓耳呆毛與蓬鬆貓尾物理聯動",
+      "keywords": "gemini 星空 貓耳 異色瞳 q版 三頭身 四芒星 換角色 switch character"
+    },
+    "en": {
+      "name": "Gemini",
+      "studioTitle": "Gemini Studio",
+      "tagline": "Starlight Cat-Girl Chibi · 2x/4x HD Rig",
+      "featureHint": "Pink-gold heterochromia jelly eyes, independent pupils, cat ears & fluffy tail physics",
+      "keywords": "gemini chibi cat ears heterochromia starlight tail switch character"
+    },
+    "ja": {
+      "name": "Gemini",
+      "studioTitle": "Gemini Studio",
+      "tagline": "星屑猫耳ちび · 2×/4× 高精細モデル",
+      "featureHint": "ピンク・金のオッドアイゼリー物理、猫耳・アホ毛・ふわふわ尻尾連動",
+      "keywords": "gemini ジェミニ 猫耳 オッドアイ ちびキャラ 星 キャラ切替"
+    },
+    "ko": {
+      "name": "Gemini",
+      "studioTitle": "Gemini Studio",
+      "tagline": "별빛 고양이귀 SD · 2×/4× 고해상도 모델",
+      "featureHint": "핑크·골드 오드아이 젤리 물리, 고양이 귀·바보털·꼬리 연동",
+      "keywords": "gemini 제미니 고양이귀 오드아이 SD 캐릭터 전환"
+    }
+  }
+}
