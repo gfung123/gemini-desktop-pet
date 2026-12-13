@@ -1,0 +1,909 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Lock, MessageCircle } from 'lucide-react';
+import {
+  createDefaultParams,
+  EXPRESSION_PRESETS,
+  type ParamId,
+  type ParamValues,
+  type PhysicsConfig,
+  type PhysicsExternalForce,
+  type RenderOptions,
+} from '../types/live2d';
+import { shouldSuppressPetContextMenu } from '../types/petBridge';
+import type { CompanionPetEvent, StandalonePetMainAction } from '../types/companionApi';
+import { GEMINI_PACK } from '../characters/geminiPack';
+import { parseRigManifest } from '../characters/parseRig';
+import type { ParsedRigManifest } from '../characters/types';
+import { Live2DWebGLRenderer } from '../engine/webglRenderer';
+import { Live2DPhysicsEngine } from '../engine/physics';
+import { AgentDriverEngine } from '../engine/agentDriver';
+import { SpeechEngine, type MouthShape } from '../engine/speech';
+import { buildVisemeTimeline, findSegmentAt, type Viseme, type VisemeTimeline } from '../engine/viseme';
+import {
+  classifyPetZone,
+  createPetGestureController,
+  getZoneReaction,
+  type PetHitZone,
+} from '../pet/hitZones';
+import { DEFAULT_PET_SETTINGS, type PetUserSettings } from '../pet/petSettings';
+import type { EmotionId } from '../pet/emotionProtocol';
+
+const DEFAULT_PHYSICS: PhysicsConfig = {
+  enabled: true,
+  hairStiffness: 1.0,
+  hairDamping: 0.72,
+  eyeJellyIntensity: 1.15,
+  clothIntensity: 1.15,
+  earBounce: 1.15,
+  bustIntensity: 1.0,
+  bustSoftness: 1.0,
+  breathEnabled: true,
+  breathSpeed: 1.0,
+  breathAmp: 1.0,
+  autoBlink: true,
+  blinkInterval: 3.4,
+  ledPulse: true,
+};
+
+const PET_RENDER_OPTIONS: RenderOptions = {
+  showMeshWireframe: false,
+  showPivots: false,
+  showBounds: false,
+  backgroundStyle: 'transparent',
+  zoom: 1.06,
+  panX: 0,
+  panY: -0.04,
+};
+
+const VISEME_TARGETS: Record<Viseme, { open: number; form: number; funnel: number; pucker: number }> = {
+  REST: { open: 0, form: 0.25, funnel: 0, pucker: 0 },
+  A: { open: 0.82, form: 0.35, funnel: 0.1, pucker: 0 },
+  I: { open: 0.34, form: 0.92, funnel: 0, pucker: 0 },
+  U: { open: 0.42, form: -0.25, funnel: 0.65, pucker: 0.85 },
+  E: { open: 0.56, form: 0.62, funnel: 0.08, pucker: 0 },
+  O: { open: 0.68, form: -0.1, funnel: 0.82, pucker: 0.45 },
+};
+
+interface FloatingParticle {
+  id: number;
+  x: number;
+  y: number;
+  symbol: string;
+  color: string;
+}
+
+interface SilentLipState {
+  timeline: VisemeTimeline;
+  startMs: number;
+}
+
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
+
+function pointInElement(el: HTMLElement | null, x: number, y: number, pad = 6): boolean {
+  if (!el) return false;
+  const r = el.getBoundingClientRect();
+  return x >= r.left - pad && x <= r.right + pad && y >= r.top - pad && y <= r.bottom + pad;
+}
+
+function getExpressionParams(emotionId: string): Partial<ParamValues> {
+  const preset = EXPRESSION_PRESETS.find((e) => e.id === emotionId) ?? EXPRESSION_PRESETS[0];
+  return preset.params;
+}
+
+export function PetWindow() {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const resizeGripRef = useRef<HTMLDivElement | null>(null);
+  const actionBarRef = useRef<HTMLDivElement | null>(null);
+
+  const rendererRef = useRef<Live2DWebGLRenderer | null>(null);
+  const physicsRef = useRef<Live2DPhysicsEngine>(new Live2DPhysicsEngine());
+  const speechRef = useRef<SpeechEngine>(new SpeechEngine());
+  const agentDriverRef = useRef<AgentDriverEngine | null>(null);
+  const rigRef = useRef<ParsedRigManifest | null>(null);
+  const gestureRef = useRef(createPetGestureController());
+
+  const [loading, setLoading] = useState(true);
+  const [hovered, setHovered] = useState(false);
+  const [clickThroughLocked, setClickThroughLocked] = useState(false);
+  const [ctrlUnlockReady, setCtrlUnlockReady] = useState(false);
+  const [bubbleText, setBubbleText] = useState<string | null>(null);
+  const [toastText, setToastText] = useState<string | null>(null);
+  const [particles, setParticles] = useState<FloatingParticle[]>([]);
+
+  const settingsRef = useRef<PetUserSettings>({ ...DEFAULT_PET_SETTINGS });
+  const hoveredRef = useRef(false);
+  const clickThroughLockedRef = useRef(false);
+  const ctrlUnlockReadyRef = useRef(false);
+  const ctrlPressedRef = useRef(false);
+  const hasNativeCtrlPollingRef = useRef(false);
+  const isDraggingRef = useRef(false);
+  const isResizingRef = useRef(false);
+  const lastPassthroughRef = useRef<boolean | null>(null);
+  const lastPassthroughCtrlArmedRef = useRef(false);
+  const hoverHideTimerRef = useRef<number | null>(null);
+  const lastPointerHitCheckRef = useRef(0);
+  const suppressContextMenuUntilRef = useRef(0);
+
+  const cursorTargetRef = useRef({ x: 0, y: 0 });
+  const cursorSmoothRef = useRef({ x: 0, y: 0 });
+
+  // Reaction & headpat animation state
+  const reactionCounterRef = useRef(0);
+  const particleSeqRef = useRef(0);
+  const lastHeadpatParticleAtRef = useRef(0);
+  const lastHeadpatLineAtRef = useRef(0);
+  const headpatActiveRef = useRef(false);
+  const headpatSwayRef = useRef(0);
+  const chatThinkingRef = useRef(false);
+
+  const expressionOverlayRef = useRef<{
+    params: Partial<ParamValues>;
+    untilMs: number;
+    weight: number;
+  }>({
+    params: {},
+    untilMs: 0,
+    weight: 0,
+  });
+
+  const externalForceRef = useRef<PhysicsExternalForce>({
+    gravityX: 0,
+    gravityY: 0,
+    impulseX: 0,
+    impulseY: 0,
+  });
+
+  const silentLipRef = useRef<SilentLipState | null>(null);
+  const mouthShapeRef = useRef<MouthShape>({ open: 0, form: 0.25, funnel: 0, pucker: 0, energy: 0 });
+  const bubbleTimerRef = useRef<number | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  hoveredRef.current = hovered;
+  clickThroughLockedRef.current = clickThroughLocked;
+  ctrlUnlockReadyRef.current = ctrlUnlockReady;
+
+  const showBubble = useCallback((text: string, durationMs?: number) => {
+    const clean = text.trim();
+    if (!clean) return;
+    const ms = durationMs ?? Math.max(3200, Math.min(9000, clean.length * 140 + 2200));
+    setBubbleText(clean);
+    if (bubbleTimerRef.current !== null) window.clearTimeout(bubbleTimerRef.current);
+    bubbleTimerRef.current = window.setTimeout(() => {
+      setBubbleText(null);
+      bubbleTimerRef.current = null;
+    }, ms);
+  }, []);
+
+  const showToast = useCallback((text: string) => {
+    setToastText(text);
+    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastText(null);
+      toastTimerRef.current = null;
+    }, 1600);
+  }, []);
+
+  const spawnParticle = useCallback((x: number, y: number, kind: 'heart' | 'star' | 'sparkle') => {
+    const id = ++particleSeqRef.current;
+    const symbol = kind === 'heart' ? '♡' : kind === 'star' ? '✦' : '✧';
+    const color = kind === 'heart' ? '#f472b6' : kind === 'star' ? '#facc15' : '#a78bfa';
+    const jitterX = (Math.random() - 0.5) * 26;
+    setParticles((prev) => [...prev.slice(-8), { id, x: x + jitterX, y, symbol, color }]);
+    window.setTimeout(() => {
+      setParticles((prev) => prev.filter((p) => p.id !== id));
+    }, 950);
+  }, []);
+
+  const triggerExpression = useCallback((emotionId: EmotionId | string, durationMs = 3600) => {
+    expressionOverlayRef.current = {
+      params: getExpressionParams(emotionId),
+      untilMs: performance.now() + durationMs,
+      weight: Math.max(expressionOverlayRef.current.weight, 0.2),
+    };
+  }, []);
+
+  const triggerSpeechAndLipSync = useCallback((text: string) => {
+    const clean = text.trim();
+    if (!clean) return;
+    const settings = settingsRef.current;
+    if (settings.ttsEnabled) {
+      silentLipRef.current = null;
+      speechRef.current.updateSettings({
+        engine: 'browser',
+        rate: settings.ttsRate,
+        voiceURI: settings.ttsVoiceURI,
+      });
+      void speechRef.current.speak(clean);
+      return;
+    }
+    speechRef.current.stop();
+    void buildVisemeTimeline(clean, settings.ttsRate || 1.05).then((timeline) => {
+      silentLipRef.current = {
+        timeline,
+        startMs: performance.now(),
+      };
+    });
+  }, []);
+
+  // Load initial user settings
+  useEffect(() => {
+    void window.standalonePetAPI?.getSettings().then((s) => {
+      if (s) settingsRef.current = s;
+    });
+  }, []);
+
+  // Initialize WebGL2 renderer and load Gemini 50-part rig
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const renderer = new Live2DWebGLRenderer(canvas);
+    rendererRef.current = renderer;
+    let cancelled = false;
+
+    const resizeCanvas = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.max(1, Math.round(canvas.clientWidth * dpr));
+      const h = Math.max(1, Math.round(canvas.clientHeight * dpr));
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+    };
+
+    resizeCanvas();
+    const ro = new ResizeObserver(resizeCanvas);
+    ro.observe(canvas);
+
+    const loadGemini = async () => {
+      try {
+        const res = await fetch(GEMINI_PACK.rigUrl, { cache: 'no-cache' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const raw = await res.json();
+        const parsed = parseRigManifest(raw, GEMINI_PACK.id);
+        if (cancelled) return;
+        rigRef.current = parsed;
+        await renderer.loadRig(parsed, GEMINI_PACK.render);
+        if (!cancelled) {
+          setLoading(false);
+        }
+      } catch (err) {
+        console.error('[GeminiPet] failed to load rig:', err);
+      }
+    };
+    void loadGemini();
+
+    return () => {
+      cancelled = true;
+      ro.disconnect();
+      speechRef.current.stop();
+      renderer.dispose();
+      rendererRef.current = null;
+    };
+  }, []);
+
+  // Connect AgentDriverEngine to Electron local loopback bridge
+  useEffect(() => {
+    const wsProto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const explicitWsUrl = `${wsProto}//${window.location.host}/ws/agent-driver?role=pet`;
+
+    const engine = new AgentDriverEngine({
+      role: 'pet',
+      getCanvas: () => canvasRef.current,
+      getCapabilities: () => ({
+        role: 'pet',
+        characterId: 'gemini',
+        availableCharacters: ['gemini'],
+        expressions: EXPRESSION_PRESETS.map((e) => e.id),
+        props: [],
+        canRecord: false,
+      }),
+      onExpression: (expressionId) => {
+        triggerExpression(expressionId, 4500);
+      },
+      onProps: () => {},
+      onCharacter: () => {},
+    });
+
+    agentDriverRef.current = engine;
+    engine.connect(explicitWsUrl);
+    return () => {
+      engine.dispose();
+      if (agentDriverRef.current === engine) {
+        agentDriverRef.current = null;
+      }
+    };
+  }, [triggerExpression]);
+
+  // Pixel-accurate passthrough evaluation
+  const setPassthrough = useCallback((passthrough: boolean, ctrlUnlockArmed = false) => {
+    if (
+      lastPassthroughRef.current === passthrough &&
+      lastPassthroughCtrlArmedRef.current === ctrlUnlockArmed
+    ) {
+      return;
+    }
+    lastPassthroughRef.current = passthrough;
+    lastPassthroughCtrlArmedRef.current = ctrlUnlockArmed;
+    window.standalonePetAPI?.setMousePassthrough(passthrough, ctrlUnlockArmed);
+  }, []);
+
+  const cancelHoverHide = useCallback(() => {
+    if (hoverHideTimerRef.current !== null) {
+      window.clearTimeout(hoverHideTimerRef.current);
+      hoverHideTimerRef.current = null;
+    }
+  }, []);
+
+  const scheduleHoverHide = useCallback(() => {
+    if (hoverHideTimerRef.current !== null) return;
+    hoverHideTimerRef.current = window.setTimeout(() => {
+      hoverHideTimerRef.current = null;
+      if (!isDraggingRef.current && !isResizingRef.current) {
+        setHovered(false);
+      }
+    }, 300);
+  }, []);
+
+  const evaluatePointerAt = useCallback(
+    (x: number, y: number, insideBounds: boolean, ctrlPressed: boolean) => {
+      if (isDraggingRef.current || isResizingRef.current || headpatActiveRef.current) {
+        cancelHoverHide();
+        setPassthrough(false);
+        return;
+      }
+
+      if (clickThroughLockedRef.current) {
+        cancelHoverHide();
+        if (hoveredRef.current) setHovered(false);
+        if (!insideBounds || !ctrlPressed) {
+          if (ctrlUnlockReadyRef.current) setCtrlUnlockReady(false);
+          setPassthrough(true, false);
+          return;
+        }
+        const overChar = Boolean(rendererRef.current?.isOpaqueAtClientPoint(x, y, 12));
+        if (overChar) {
+          if (!ctrlUnlockReadyRef.current) setCtrlUnlockReady(true);
+          setPassthrough(false, true);
+        } else {
+          if (ctrlUnlockReadyRef.current) setCtrlUnlockReady(false);
+          setPassthrough(true, false);
+        }
+        return;
+      }
+
+      if (ctrlUnlockReadyRef.current) setCtrlUnlockReady(false);
+      if (!insideBounds) {
+        setPassthrough(true);
+        if (hoveredRef.current) scheduleHoverHide();
+        return;
+      }
+
+      const overResize = hoveredRef.current && pointInElement(resizeGripRef.current, x, y, 8);
+      const overActions = hoveredRef.current && pointInElement(actionBarRef.current, x, y, 8);
+      const overCharacter =
+        overResize ||
+        overActions ||
+        Boolean(rendererRef.current?.isOpaqueAtClientPoint(x, y, 12));
+
+      if (overCharacter) {
+        cancelHoverHide();
+        if (!hoveredRef.current) setHovered(true);
+        setPassthrough(false);
+      } else {
+        setPassthrough(true);
+        if (hoveredRef.current) scheduleHoverHide();
+      }
+    },
+    [cancelHoverHide, scheduleHoverHide, setPassthrough]
+  );
+
+  const cancelActiveGestures = useCallback(() => {
+    gestureRef.current.reset();
+    headpatActiveRef.current = false;
+    if (isDraggingRef.current) {
+      isDraggingRef.current = false;
+      window.standalonePetAPI?.endDrag();
+    }
+    if (isResizingRef.current) {
+      isResizingRef.current = false;
+      window.standalonePetAPI?.endResize();
+    }
+  }, []);
+
+  useEffect(() => {
+    window.addEventListener('blur', cancelActiveGestures);
+    return () => window.removeEventListener('blur', cancelActiveGestures);
+  }, [cancelActiveGestures]);
+
+  // Electron IPC listeners (cursor tick, main actions, chat/agent pet events)
+  useEffect(() => {
+    const api = window.standalonePetAPI;
+    if (!api) return;
+
+    const offCursor = api.onCursorTick((tick) => {
+      cursorTargetRef.current = tick.normalized;
+      const pollingAvailable = tick.ctrlPollingAvailable !== false;
+      hasNativeCtrlPollingRef.current = pollingAvailable;
+      if (pollingAvailable) {
+        ctrlPressedRef.current = Boolean(tick.ctrlPressed);
+      } else if (!tick.local.insideBounds) {
+        ctrlPressedRef.current = false;
+      }
+      evaluatePointerAt(
+        tick.local.x,
+        tick.local.y,
+        tick.local.insideBounds,
+        ctrlPressedRef.current
+      );
+    });
+
+    const offAction = api.onMainAction((action: StandalonePetMainAction) => {
+      if (action.type === 'lock-changed') {
+        setClickThroughLocked(action.locked);
+        showToast(action.locked ? '已開啟穿透（Ctrl + 左鍵解鎖）' : '已解鎖桌寵互動');
+      } else if (action.type === 'before-quit') {
+        speechRef.current.stop();
+      }
+    });
+
+    const offEvent = api.onPetEvent((ev: CompanionPetEvent) => {
+      if (ev.type === 'settings:changed') {
+        settingsRef.current = ev.settings;
+        if (!ev.settings.ttsEnabled) speechRef.current.stop();
+      } else if (ev.type === 'chat:thinking') {
+        chatThinkingRef.current = true;
+        triggerExpression('focused', 12000);
+        showBubble('思考中…', 12000);
+      } else if (ev.type === 'chat:reply') {
+        chatThinkingRef.current = false;
+        triggerExpression(ev.emotion, 5200);
+        const shortBubble =
+          ev.reply.length > 72 ? `${ev.reply.slice(0, 72)}…` : ev.reply;
+        showBubble(shortBubble);
+        triggerSpeechAndLipSync(ev.reply);
+      } else if (ev.type === 'chat:auth-required') {
+        chatThinkingRef.current = false;
+        triggerExpression('shy', 3500);
+        showBubble('請先在 Firefox 登入 Gemini 喔 ✨', 4200);
+      } else if (ev.type === 'chat:error') {
+        chatThinkingRef.current = false;
+        triggerExpression('sleepy', 3000);
+        showBubble('剛剛訊號有點飄，再跟我說一次好嗎？', 3600);
+      } else if (ev.type === 'agent:bubble') {
+        if (ev.expression) triggerExpression(ev.expression, 4500);
+        showBubble(ev.text, 5000);
+      }
+    });
+
+    return () => {
+      offCursor();
+      offAction();
+      offEvent();
+    };
+  }, [evaluatePointerAt, showBubble, showToast, triggerExpression, triggerSpeechAndLipSync]);
+
+  // Main 60 FPS Live2D render loop
+  useEffect(() => {
+    let rafId = 0;
+    let lastTime = performance.now();
+
+    const frame = (now: number) => {
+      rafId = requestAnimationFrame(frame);
+      const dt = Math.min(Math.max((now - lastTime) / 1000, 0.001), 0.05);
+      lastTime = now;
+
+      const working = createDefaultParams();
+      let allowAutoBlink = true;
+
+      // 1. Cursor look-at
+      const cAlpha = 1 - Math.exp(-8.5 * dt);
+      cursorSmoothRef.current.x = lerp(cursorSmoothRef.current.x, cursorTargetRef.current.x, cAlpha);
+      cursorSmoothRef.current.y = lerp(cursorSmoothRef.current.y, cursorTargetRef.current.y, cAlpha);
+      const cx = cursorSmoothRef.current.x;
+      const cy = cursorSmoothRef.current.y;
+
+      working.ParamAngleX = cx * 24;
+      working.ParamAngleY = cy * 18;
+      working.ParamAngleZ = cx * -7.5;
+      working.ParamBodyAngleX = cx * 9.5;
+      working.ParamBodyAngleY = cy * 4.5;
+      working.ParamBodyAngleZ = cx * -5.5;
+      working.ParamEyeBallX = cx * 0.88;
+      working.ParamEyeBallY = cy * 0.75;
+      working.ParamArmL = -cx * 0.14 + cy * 0.08;
+      working.ParamArmR = cx * 0.14 + cy * 0.08;
+
+      // 2. Chat thinking gentle head sway
+      if (chatThinkingRef.current) {
+        const t = now * 0.0022;
+        working.ParamAngleZ += Math.sin(t) * 6.5;
+        working.ParamAngleY += Math.cos(t * 0.7) * 4.0;
+        working.ParamEyeBallX = Math.sin(t * 0.9) * 0.55;
+        working.ParamEyeBallY = 0.35;
+      }
+
+      // 3. Headpat continuous sway & cute squash
+      if (headpatActiveRef.current) {
+        headpatSwayRef.current = lerp(headpatSwayRef.current, 0, 1 - Math.exp(-6 * dt));
+        working.ParamAngleZ += headpatSwayRef.current * 11;
+        working.ParamAngleY -= 5.5;
+        working.ParamEyeLOpen = 0.08;
+        working.ParamEyeROpen = 0.08;
+        working.ParamEyeLSmile = 0.95;
+        working.ParamEyeRSmile = 0.95;
+        working.ParamCheek = 0.92;
+        working.ParamCatEarGlow = 1.45;
+        allowAutoBlink = false;
+      } else {
+        headpatSwayRef.current = lerp(headpatSwayRef.current, 0, 1 - Math.exp(-10 * dt));
+      }
+
+      // 4. Smooth expression overlay (from taps / chat emotion / agent)
+      const overlay = expressionOverlayRef.current;
+      const targetWeight = now < overlay.untilMs ? 1 : 0;
+      overlay.weight = lerp(overlay.weight, targetWeight, 1 - Math.exp(-7.5 * dt));
+      if (overlay.weight > 0.01) {
+        for (const [key, val] of Object.entries(overlay.params)) {
+          if (typeof val !== 'number') continue;
+          const pid = key as ParamId;
+          // Do not stomp headpat closed smile eyes while actively petting
+          if (headpatActiveRef.current && (pid === 'ParamEyeLOpen' || pid === 'ParamEyeROpen')) continue;
+          working[pid] = lerp(working[pid], val, overlay.weight);
+        }
+        if ((overlay.params.ParamEyeLOpen ?? 1) < 0.25 && (overlay.params.ParamEyeROpen ?? 1) < 0.25) {
+          allowAutoBlink = false;
+        }
+      }
+
+      // 5. Speech TTS or silent AIUEO viseme lip-sync
+      const mouth = mouthShapeRef.current;
+      if (speechRef.current.sampleMouth(mouth, dt)) {
+        working.ParamMouthOpenY = Math.max(working.ParamMouthOpenY * 0.2, mouth.open);
+        working.ParamMouthForm = mouth.form;
+        working.ParamMouthFunnel = mouth.funnel;
+        working.ParamMouthPucker = mouth.pucker;
+        if (mouth.energy && mouth.energy > 0.05) {
+          working.ParamAngleY += mouth.energy * 3.2;
+        }
+      } else if (silentLipRef.current) {
+        const elapsedMs = now - silentLipRef.current.startMs;
+        if (elapsedMs >= silentLipRef.current.timeline.totalMs) {
+          silentLipRef.current = null;
+        } else {
+          const seg = findSegmentAt(silentLipRef.current.timeline, elapsedMs);
+          const tgt = VISEME_TARGETS[seg ? seg.viseme : 'REST'];
+          const mAlpha = 1 - Math.exp(-18 * dt);
+          mouth.open = lerp(mouth.open, tgt.open, mAlpha);
+          mouth.form = lerp(mouth.form, tgt.form, mAlpha);
+          mouth.funnel = lerp(mouth.funnel, tgt.funnel, mAlpha);
+          mouth.pucker = lerp(mouth.pucker, tgt.pucker, mAlpha);
+          working.ParamMouthOpenY = mouth.open;
+          working.ParamMouthForm = mouth.form;
+          working.ParamMouthFunnel = mouth.funnel;
+          working.ParamMouthPucker = mouth.pucker;
+        }
+      }
+
+      // 6. External Coding Agent driver
+      if (agentDriverRef.current?.sample(working, dt)) {
+        if (agentDriverRef.current.isControllingEyes()) {
+          allowAutoBlink = false;
+        }
+      }
+
+      // 7. Decay interaction impulse forces
+      const force = externalForceRef.current;
+      const fDecay = Math.exp(-9 * dt);
+      force.impulseX *= fDecay;
+      force.impulseY *= fDecay;
+
+      const finalParams = physicsRef.current.update(
+        dt,
+        working,
+        DEFAULT_PHYSICS,
+        allowAutoBlink,
+        force
+      );
+      rendererRef.current?.render(finalParams, PET_RENDER_OPTIONS);
+    };
+
+    rafId = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(rafId);
+  }, []);
+
+  // Pointer interactions: Ctrl+Click lock, headpat rubbing, zone tap, double-tap chat, window drag
+  const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    if (pointInElement(actionBarRef.current, e.clientX, e.clientY, 2)) return;
+    if (pointInElement(resizeGripRef.current, e.clientX, e.clientY, 2)) return;
+
+    const isCtrl = e.ctrlKey || ctrlPressedRef.current;
+    const overChar = Boolean(rendererRef.current?.isOpaqueAtClientPoint(e.clientX, e.clientY, 12));
+
+    if (isCtrl && overChar) {
+      e.preventDefault();
+      suppressContextMenuUntilRef.current = performance.now() + 500;
+      window.standalonePetAPI?.setClickThroughLocked(!clickThroughLockedRef.current);
+      return;
+    }
+
+    if (clickThroughLockedRef.current || !overChar) return;
+
+    const canvas = canvasRef.current;
+    const rig = rigRef.current;
+    const zone: PetHitZone =
+      canvas && rig
+        ? classifyPetZone(
+            e.clientX,
+            e.clientY,
+            canvas.getBoundingClientRect(),
+            rig,
+            PET_RENDER_OPTIONS.zoom,
+            PET_RENDER_OPTIONS.panY
+          )
+        : 'body';
+
+    e.currentTarget.setPointerCapture(e.pointerId);
+    gestureRef.current.onDown(e.clientX, e.clientY, zone, performance.now());
+  };
+
+  const handleStagePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (isResizingRef.current) {
+      window.standalonePetAPI?.resizeMove();
+      return;
+    }
+
+    const now = performance.now();
+    if (e.buttons & 1) {
+      const action = gestureRef.current.onMove(e.clientX, e.clientY, now);
+      if (action.type === 'start-drag') {
+        isDraggingRef.current = true;
+        window.standalonePetAPI?.startDrag();
+        return;
+      }
+      if (action.type === 'drag-move') {
+        window.standalonePetAPI?.dragMove();
+        return;
+      }
+      if (action.type === 'headpat') {
+        headpatActiveRef.current = true;
+        headpatSwayRef.current = Math.max(-1, Math.min(1, action.dx / 12));
+        externalForceRef.current.impulseX = Math.max(-1.2, Math.min(1.2, action.dx * 0.045));
+        if (now - lastHeadpatParticleAtRef.current > 240) {
+          lastHeadpatParticleAtRef.current = now;
+          spawnParticle(e.clientX, e.clientY - 10, 'heart');
+        }
+        if (now - lastHeadpatLineAtRef.current > 2600) {
+          lastHeadpatLineAtRef.current = now;
+          const rx = getZoneReaction('head', 'headpat', reactionCounterRef.current++);
+          triggerExpression(rx.expressionId, 2800);
+          showBubble(rx.line, 2600);
+        }
+        return;
+      }
+    }
+
+    const ctrlChanged = !hasNativeCtrlPollingRef.current && e.ctrlKey !== ctrlPressedRef.current;
+    if (!ctrlChanged && now - lastPointerHitCheckRef.current < 20) return;
+    lastPointerHitCheckRef.current = now;
+    if (!hasNativeCtrlPollingRef.current) {
+      ctrlPressedRef.current = e.ctrlKey;
+    }
+    evaluatePointerAt(e.clientX, e.clientY, true, e.ctrlKey || ctrlPressedRef.current);
+  };
+
+  const handleStagePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const action = gestureRef.current.onUp(performance.now());
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // ignore
+    }
+
+    if (action.type === 'end-drag') {
+      isDraggingRef.current = false;
+      window.standalonePetAPI?.endDrag();
+      return;
+    }
+    if (action.type === 'headpat-end') {
+      headpatActiveRef.current = false;
+      triggerExpression('happy', 1800);
+      return;
+    }
+    if (action.type === 'double-tap') {
+      window.standalonePetAPI?.toggleChat();
+      spawnParticle(e.clientX, e.clientY - 12, 'sparkle');
+      return;
+    }
+    if (action.type === 'tap') {
+      const rx = getZoneReaction(action.zone, 'tap', reactionCounterRef.current++);
+      triggerExpression(rx.expressionId, 2800);
+      externalForceRef.current.impulseX = rx.impulseX;
+      externalForceRef.current.impulseY = rx.impulseY;
+      spawnParticle(e.clientX, e.clientY - 10, rx.particle);
+      showBubble(rx.line, 2800);
+    }
+  };
+
+  const handleStageContextMenu = (e: React.MouseEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    if (
+      shouldSuppressPetContextMenu({
+        ctrlKey: e.ctrlKey,
+        nowMs: performance.now(),
+        suppressUntilMs: suppressContextMenuUntilRef.current,
+      })
+    ) {
+      return;
+    }
+    if (clickThroughLockedRef.current) return;
+    if (!rendererRef.current?.isOpaqueAtClientPoint(e.clientX, e.clientY, 12)) return;
+    window.standalonePetAPI?.showContextMenu();
+  };
+
+  const handleStageWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    if (clickThroughLockedRef.current) return;
+    if (!rendererRef.current?.isOpaqueAtClientPoint(e.clientX, e.clientY, 12)) return;
+    window.standalonePetAPI?.wheelZoom(e.deltaY);
+  };
+
+  const handleResizePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || clickThroughLockedRef.current) return;
+    e.stopPropagation();
+    isResizingRef.current = true;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    window.standalonePetAPI?.startResize();
+  };
+
+  const handleResizePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isResizingRef.current) return;
+    e.stopPropagation();
+    window.standalonePetAPI?.resizeMove();
+  };
+
+  const handleResizePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isResizingRef.current) return;
+    e.stopPropagation();
+    isResizingRef.current = false;
+    window.standalonePetAPI?.endResize();
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+  };
+
+  const showControls = hovered && !clickThroughLocked && !loading;
+  const badgeText = ctrlUnlockReady ? 'Ctrl + 左鍵 解鎖穿透' : toastText;
+
+  return (
+    <div
+      className={`relative w-screen h-screen overflow-hidden select-none bg-transparent ${
+        ctrlUnlockReady
+          ? 'cursor-pointer'
+          : clickThroughLocked
+            ? 'cursor-default'
+            : 'cursor-grab active:cursor-grabbing'
+      }`}
+      onPointerDown={handleStagePointerDown}
+      onPointerMove={handleStagePointerMove}
+      onPointerUp={handleStagePointerUp}
+      onPointerCancel={handleStagePointerUp}
+      onLostPointerCapture={handleStagePointerUp}
+      onContextMenu={handleStageContextMenu}
+      onWheel={handleStageWheel}
+    >
+      <canvas ref={canvasRef} className="w-full h-full block bg-transparent" />
+
+      {/* Floating interaction particles */}
+      {particles.map((p) => (
+        <span
+          key={p.id}
+          className="pet-particle fixed z-30 pointer-events-none text-lg font-bold drop-shadow"
+          style={{ left: p.x, top: p.y, color: p.color }}
+        >
+          {p.symbol}
+        </span>
+      ))}
+
+      {/* Non-interactive speech / status bubble */}
+      {bubbleText && (
+        <div
+          className="fixed top-2 left-1/2 -translate-x-1/2 z-30 max-w-[88%] px-3 py-1.5 rounded-2xl text-[12px] leading-snug font-medium text-center pointer-events-none shadow-lg"
+          style={{
+            background: 'rgba(17, 20, 38, 0.84)',
+            color: '#f8fafc',
+            backdropFilter: 'blur(12px)',
+            border: '1px solid rgba(167, 139, 250, 0.35)',
+          }}
+        >
+          {bubbleText}
+        </div>
+      )}
+
+      {/* Hover quick action pills */}
+      <div
+        ref={actionBarRef}
+        className={`fixed top-12 right-2 z-30 flex flex-col gap-1.5 transition-opacity duration-200 ${
+          showControls ? 'opacity-95 pointer-events-auto' : 'opacity-0 pointer-events-none'
+        }`}
+      >
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            window.standalonePetAPI?.toggleChat();
+          }}
+          title="與 Gemini 對話（或雙擊角色）"
+          className="w-7 h-7 rounded-full flex items-center justify-center text-white shadow-md hover:scale-105 transition cursor-pointer"
+          style={{
+            background: 'linear-gradient(135deg, rgba(124,108,246,0.92), rgba(99,102,241,0.92))',
+            border: '1px solid rgba(255,255,255,0.28)',
+          }}
+        >
+          <MessageCircle size={14} />
+        </button>
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            window.standalonePetAPI?.setClickThroughLocked(true);
+          }}
+          title="鎖定滑鼠穿透（Ctrl + 左鍵解鎖）"
+          className="w-7 h-7 rounded-full flex items-center justify-center text-slate-100 shadow-md hover:scale-105 transition cursor-pointer"
+          style={{
+            background: 'rgba(15, 23, 42, 0.72)',
+            border: '1px solid rgba(255,255,255,0.2)',
+          }}
+        >
+          <Lock size={13} />
+        </button>
+      </div>
+
+      {/* Bottom status / Ctrl-unlock hint badge */}
+      {badgeText && (
+        <div
+          className="fixed bottom-3 left-1/2 -translate-x-1/2 z-30 px-3 py-1 rounded-full text-[11px] font-medium whitespace-nowrap pointer-events-none shadow-md"
+          style={{
+            background: 'rgba(15, 23, 42, 0.82)',
+            color: '#f8fafc',
+            backdropFilter: 'blur(10px)',
+            border: '1px solid rgba(255, 255, 255, 0.16)',
+          }}
+        >
+          {badgeText}
+        </div>
+      )}
+
+      {/* Bottom-Right proportional resize grip */}
+      <div
+        ref={resizeGripRef}
+        onPointerDown={handleResizePointerDown}
+        onPointerMove={handleResizePointerMove}
+        onPointerUp={handleResizePointerUp}
+        onPointerCancel={handleResizePointerUp}
+        onLostPointerCapture={handleResizePointerUp}
+        title="拖曳縮放桌寵大小"
+        className={`fixed bottom-1.5 right-1.5 z-30 w-4 h-4 rounded flex items-end justify-end p-0.5 cursor-nwse-resize transition-opacity duration-200 ${
+          showControls ? 'opacity-65 hover:opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+        }`}
+        style={{
+          background: 'rgba(15, 23, 42, 0.28)',
+          border: '1px solid rgba(255, 255, 255, 0.22)',
+        }}
+      >
+        <span
+          className="block w-2 h-2 border-r-[1.5px] border-b-[1.5px] rounded-br-[1px]"
+          style={{ borderColor: 'rgba(255, 255, 255, 0.85)' }}
+        />
+      </div>
+    </div>
+  );
+}
+
+export default PetWindow;
