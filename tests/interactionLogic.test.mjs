@@ -1,0 +1,148 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { classifyPetZone, createPetGestureController, getZoneReaction } from '../src/pet/hitZones.ts';
+import { parseEmotionTag, DEFAULT_SYSTEM_PROMPT } from '../src/pet/emotionProtocol.ts';
+
+const require = createRequire(import.meta.url);
+const { computeChatDockBounds } = require('../electron/petBounds.cjs');
+
+const GEMINI_RIG_METRICS = {
+  canvasWidth: 864,
+  canvasHeight: 1152,
+  headPivot: [432, 436],
+  neckPivot: [432, 466],
+  eyeLCenter: [491, 358.8],
+  eyeRCenter: [373, 358.8],
+  mouthCenter: [432, 415],
+};
+
+test('classifyPetZone maps Gemini head/ears, cheeks, and body accurately', () => {
+  const rect = { left: 0, top: 0, width: 340, height: 460 };
+  // Near top of head / cat ears (~22% height)
+  assert.equal(classifyPetZone(170, 95, rect, GEMINI_RIG_METRICS, 1.06, -0.04), 'head');
+  // Cheek level (near eye/mouth vertical band, slightly off center)
+  assert.equal(classifyPetZone(142, 178, rect, GEMINI_RIG_METRICS, 1.06, -0.04), 'cheek');
+  // Lower torso / skirt / tail (~72% height)
+  assert.equal(classifyPetZone(170, 330, rect, GEMINI_RIG_METRICS, 1.06, -0.04), 'body');
+});
+
+test('gesture controller distinguishes tap, double-tap, headpat rubbing, and drag', () => {
+  const ctrl = createPetGestureController();
+
+  // 1. Single quick tap in cheek zone
+  ctrl.onDown(150, 180, 'cheek', 1000);
+  assert.deepEqual(ctrl.onUp(1120), { type: 'tap', zone: 'cheek' });
+
+  // 2. Second tap within 320ms -> double-tap
+  ctrl.onDown(151, 181, 'cheek', 1240);
+  assert.deepEqual(ctrl.onUp(1320), { type: 'double-tap', zone: 'cheek' });
+
+  // 3. Horizontal rubbing in head zone -> headpat, NEVER start-drag
+  ctrl.onDown(170, 95, 'head', 2000);
+  const actions = [];
+  actions.push(ctrl.onMove(190, 96, 2040)); // +20px right
+  actions.push(ctrl.onMove(162, 95, 2090)); // -28px left (reversal + >=28px travel -> headpat!)
+  actions.push(ctrl.onMove(188, 97, 2140)); // +26px right
+  assert.equal(
+    actions.some((a) => a.type === 'start-drag'),
+    false,
+    'Horizontal rubbing on head must never promote to window drag'
+  );
+  assert.equal(
+    actions.some((a) => a.type === 'headpat'),
+    true,
+    'Horizontal rubbing on head must emit headpat'
+  );
+  assert.deepEqual(ctrl.onUp(2200), { type: 'headpat-end' });
+
+  // 4. Straight downward drag in head zone -> start-drag
+  ctrl.onDown(170, 95, 'head', 3000);
+  const dragStart = ctrl.onMove(172, 116, 3050);
+  assert.equal(dragStart.type, 'start-drag');
+  assert.equal(ctrl.onMove(185, 130, 3080).type, 'drag-move');
+  assert.equal(ctrl.onUp(3120).type, 'end-drag');
+
+  // 5. Any >= 6px movement in body zone -> start-drag immediately
+  ctrl.onDown(170, 320, 'body', 4000);
+  assert.equal(ctrl.onMove(178, 320, 4030).type, 'start-drag');
+  assert.equal(ctrl.onUp(4080).type, 'end-drag');
+});
+
+test('getZoneReaction returns valid expressions and lines for each zone', () => {
+  const headPat = getZoneReaction('head', 'headpat', 0);
+  assert.equal(headPat.particle, 'heart');
+  assert.ok(headPat.line.length > 0);
+
+  const cheekTap = getZoneReaction('cheek', 'tap', 0);
+  assert.equal(cheekTap.expressionId, 'shy');
+
+  const bodyTap = getZoneReaction('body', 'tap', 0);
+  assert.equal(bodyTap.expressionId, 'surprised');
+});
+
+test('parseEmotionTag handles valid, whitespace, unknown, missing, and fenced replies', () => {
+  assert.deepEqual(parseEmotionTag('[emotion:happy] 你好呀！'), {
+    emotion: 'happy',
+    text: '你好呀！',
+  });
+  assert.deepEqual(parseEmotionTag('  [EMOTION: Shy] 嗚…'), {
+    emotion: 'shy',
+    text: '嗚…',
+  });
+  assert.deepEqual(parseEmotionTag('[emotion:unknown_mood] 測試內容'), {
+    emotion: 'default',
+    text: '測試內容',
+  });
+  assert.deepEqual(parseEmotionTag('純文字沒有標籤'), {
+    emotion: 'default',
+    text: '純文字沒有標籤',
+  });
+  assert.deepEqual(parseEmotionTag('```\n[emotion:surprised] 哇！\n```'), {
+    emotion: 'surprised',
+    text: '哇！',
+  });
+  assert.ok(DEFAULT_SYSTEM_PROMPT.includes('[emotion:'));
+});
+
+test('computeChatDockBounds flips sides and clamps on multi-monitor negative-X displays', () => {
+  const primary = { x: 0, y: 0, width: 1920, height: 1040 };
+  const leftMonitor = { x: -1920, y: 0, width: 1920, height: 1040 };
+  const displays = [leftMonitor, primary];
+  const chatSize = { width: 340, height: 460 };
+
+  // Pet near right edge of primary -> docks to left
+  const rightEdge = computeChatDockBounds(
+    { x: 1550, y: 540, width: 340, height: 460 },
+    chatSize,
+    displays,
+    primary
+  );
+  assert.equal(rightEdge.side, 'left');
+  assert.ok(rightEdge.x < 1550);
+  assert.ok(rightEdge.x >= 0);
+
+  // Pet near left edge of primary -> flips to right
+  const leftEdge = computeChatDockBounds(
+    { x: 20, y: 540, width: 340, height: 460 },
+    chatSize,
+    displays,
+    primary
+  );
+  assert.equal(leftEdge.side, 'right');
+  assert.ok(leftEdge.x >= 20 + 340);
+  assert.ok(leftEdge.x + leftEdge.width <= primary.width);
+
+  // Pet near left edge of negative-X left monitor -> flips to right inside left monitor
+  const negLeft = computeChatDockBounds(
+    { x: -1900, y: 50, width: 340, height: 460 },
+    chatSize,
+    displays,
+    primary
+  );
+  assert.equal(negLeft.side, 'right');
+  assert.ok(negLeft.x >= leftMonitor.x);
+  assert.ok(negLeft.x + negLeft.width <= leftMonitor.x + leftMonitor.width);
+  assert.ok(negLeft.y >= leftMonitor.y);
+  assert.ok(negLeft.y + negLeft.height <= leftMonitor.y + leftMonitor.height);
+});
