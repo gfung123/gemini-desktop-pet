@@ -379,3 +379,58 @@ def test_sidecar_rejects_unauthenticated_guest_and_clears_stale_cache(tmp_path: 
         assert data["ready"] is False
         assert data["error_code"] == "not_logged_in"
         assert not stale_cache.exists(), "stale cached cookie file must be purged before reload"
+
+
+def test_default_client_factory_injects_firefox_extra_cookies() -> None:
+    from sidecar.chat_backend import _default_client_factory
+
+    bundle = CookieBundle(
+        secure_1psid="psid_test_1234567890",
+        secure_1psidts="psidts_test_1234567890",
+        source="firefox-sqlite:test",
+        extra_cookies=(
+            ("__Secure-1PSIDCC", "cc_val", ".google.com", "/"),
+            ("SID", "sid_val", ".google.com", "/"),
+            ("OSID", "osid_val", "gemini.google.com", "/"),
+        ),
+    )
+    client = _default_client_factory(bundle)
+    cookie_map = dict(client.cookies.items())
+    assert cookie_map.get("__Secure-1PSID") == "psid_test_1234567890"
+    assert cookie_map.get("__Secure-1PSIDTS") == "psidts_test_1234567890"
+    assert cookie_map.get("__Secure-1PSIDCC") == "cc_val"
+    assert cookie_map.get("SID") == "sid_val"
+    assert cookie_map.get("OSID") == "osid_val"
+
+
+def test_init_timeout_error_has_readable_message_and_purges_stale_cache(tmp_path: Path) -> None:
+    bundle = CookieBundle(
+        secure_1psid="psid_timeout_1234567890",
+        secure_1psidts="psidts_timeout_1234567890",
+        source="firefox-sqlite:timeout",
+    )
+    cache_dir = tmp_path / "cache"
+    cache_dir.mkdir()
+    stale_cache = cache_dir / ".cached_cookies_stale.json"
+    stale_cache.write_text('{"stale": true}', encoding="utf-8")
+
+    class _TimeoutClient(_FakeClient):
+        async def init(self, **_kwargs) -> None:
+            raise TimeoutError()
+
+    backend = GeminiChatBackend(
+        cookie_loader=lambda: (bundle, None),
+        client_factory=lambda _b: _TimeoutClient([]),
+        cookie_cache_dir=cache_dir,
+    )
+    app = create_app(token="tok-timeout", backend=backend)
+    headers = {"Authorization": "Bearer tok-timeout"}
+
+    with TestClient(app) as client:
+        res = client.get("/health", headers=headers)
+        assert res.status_code == 200
+        data = res.json()
+        assert data["ready"] is False
+        assert data["error_code"] == "init_failed"
+        assert not data["error"].endswith("："), f"Empty error detail: {data['error']!r}"
+        assert not stale_cache.exists(), "stale cache must be purged on startup init"

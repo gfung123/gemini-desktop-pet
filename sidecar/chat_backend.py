@@ -34,7 +34,13 @@ def _default_client_factory(bundle: CookieBundle) -> Any:
     from gemini_webapi import GeminiClient
 
     _disable_redundant_browser_scan()
-    return GeminiClient(bundle.secure_1psid, bundle.secure_1psidts)
+    client = GeminiClient(bundle.secure_1psid, bundle.secure_1psidts)
+    for name, val, host, path in bundle.extra_cookies:
+        try:
+            client.cookies.set(name, val, domain=host, path=path, secure=True)
+        except Exception:
+            pass
+    return client
 
 
 def _purge_cached_cookies(cache_dir: Path) -> None:
@@ -76,7 +82,7 @@ class GeminiChatBackend:
         self._initializing = True
         try:
             async with self._lock:
-                await self._init_unlocked(purge_cache=False)
+                await self._init_unlocked(purge_cache=True)
                 return self.status()
         finally:
             self._initializing = False
@@ -134,7 +140,11 @@ class GeminiChatBackend:
         except Exception as exc:
             self._bundle = bundle
             self._error_code = "init_failed"
-            self._error = f"Gemini 連線初始化失敗：{exc}"
+            if isinstance(exc, (TimeoutError, asyncio.TimeoutError)):
+                detail = "連線逾時（請確認網路與 Firefox 已登入 gemini.google.com）"
+            else:
+                detail = str(exc).strip() or type(exc).__name__
+            self._error = f"Gemini 連線初始化失敗：{detail}"
             return
 
         self._bundle = bundle
