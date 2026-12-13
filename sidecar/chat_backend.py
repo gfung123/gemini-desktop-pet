@@ -34,13 +34,17 @@ def _default_client_factory(bundle: CookieBundle) -> Any:
     from gemini_webapi import GeminiClient
 
     _disable_redundant_browser_scan()
-    client = GeminiClient(bundle.secure_1psid, bundle.secure_1psidts)
-    for name, val, host, path in bundle.extra_cookies:
+    return GeminiClient(bundle.secure_1psid, bundle.secure_1psidts)
+
+
+def _purge_cached_cookies(cache_dir: Path) -> None:
+    if not cache_dir.exists():
+        return
+    for f in cache_dir.glob(".cached_cookies_*.json"):
         try:
-            client.cookies.set(name, val, domain=host, path=path, secure=True)
-        except Exception:
+            f.unlink()
+        except OSError:
             pass
-    return client
 
 
 class GeminiChatBackend:
@@ -63,14 +67,19 @@ class GeminiChatBackend:
         self._client: Any = None
         self._chat: Any = None
         self._bundle: CookieBundle | None = None
-        self._error_code: str | None = None
-        self._error: str | None = None
+        self._initializing: bool = False
+        self._error_code: str | None = "starting"
+        self._error: str | None = "正在偵測本機 Firefox 的 Gemini 登入狀態…"
         self._session_turns: int = 0
 
     async def init(self) -> dict[str, Any]:
-        async with self._lock:
-            await self._init_unlocked()
-            return self.status()
+        self._initializing = True
+        try:
+            async with self._lock:
+                await self._init_unlocked(purge_cache=False)
+                return self.status()
+        finally:
+            self._initializing = False
 
     async def _close_client_unlocked(self) -> None:
         if self._client is not None:
@@ -82,9 +91,11 @@ class GeminiChatBackend:
         self._chat = None
         self._session_turns = 0
 
-    async def _init_unlocked(self) -> None:
+    async def _init_unlocked(self, purge_cache: bool = False) -> None:
         await self._close_client_unlocked()
         self._cookie_cache_dir.mkdir(parents=True, exist_ok=True)
+        if purge_cache:
+            _purge_cached_cookies(self._cookie_cache_dir)
         os.environ["GEMINI_COOKIE_PATH"] = str(self._cookie_cache_dir)
 
         bundle, err_code = self._cookie_loader()
@@ -109,6 +120,17 @@ class GeminiChatBackend:
                 ),
                 timeout=60,
             )
+            # Reject unauthenticated Guest fallback sessions from gemini_webapi 2.x
+            check_status = getattr(client, "_check_account_status", None)
+            if callable(check_status) and not check_status():
+                try:
+                    await client.close()
+                except Exception:
+                    pass
+                self._bundle = bundle
+                self._error_code = "not_logged_in"
+                self._error = "Firefox 的 Gemini 登入已失效，請在 Firefox 重新登入 gemini.google.com。"
+                return
         except Exception as exc:
             self._bundle = bundle
             self._error_code = "init_failed"
@@ -124,7 +146,7 @@ class GeminiChatBackend:
 
     async def reload(self) -> dict[str, Any]:
         async with self._lock:
-            await self._init_unlocked()
+            await self._init_unlocked(purge_cache=True)
             return self.status()
 
     async def reset(self) -> None:
@@ -137,6 +159,15 @@ class GeminiChatBackend:
             await self._close_client_unlocked()
 
     def status(self) -> dict[str, Any]:
+        if self._initializing and self._client is None:
+            return {
+                "status": "ok",
+                "ready": False,
+                "cookie_source": self._bundle.source if self._bundle else None,
+                "error_code": "starting",
+                "error": "正在偵測本機 Firefox 的 Gemini 登入狀態…",
+                "model": self._model_name or "gemini-web-default",
+            }
         return {
             "status": "ok",
             "ready": self._client is not None,
@@ -150,7 +181,7 @@ class GeminiChatBackend:
         self, message: str, system_prompt: str | None
     ) -> tuple[str, str, str, int]:
         if self._client is None:
-            await self._init_unlocked()
+            await self._init_unlocked(purge_cache=False)
         if self._client is None:
             raise AuthRequiredError(
                 self._error or "尚未登入 Firefox Gemini",
@@ -189,8 +220,8 @@ class GeminiChatBackend:
             except Exception as exc:
                 if not _is_auth_error(exc):
                     raise
-                # Auth/cookie expired mid-session: reload Firefox cookies once and retry
-                await self._init_unlocked()
+                # Auth/cookie expired mid-session: purge stale cache, reload Firefox cookies once, and retry
+                await self._init_unlocked(purge_cache=True)
                 if self._client is None:
                     raise AuthRequiredError(
                         self._error or "Firefox Gemini 登入已過期，請重新登入後再試。",

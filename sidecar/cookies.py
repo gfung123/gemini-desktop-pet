@@ -74,7 +74,7 @@ def _read_sqlite_cookies(
                 except OSError:
                     pass
 
-        conn = sqlite3.connect(f"file:{dst_db}?mode=ro", uri=True)
+        conn = sqlite3.connect(str(dst_db))
         try:
             cur = conn.cursor()
             cols = {
@@ -146,13 +146,21 @@ def find_firefox_cookie_status(
     if not candidates:
         return None, "missing_firefox"
 
-    candidates.sort(
-        key=lambda p: (
-            p.stat().st_mtime,
-            1 if "default-release" in p.parent.name else 0,
-        ),
-        reverse=True,
-    )
+    def _profile_sort_key(db_path: Path) -> tuple[float, int]:
+        mtime = 0.0
+        try:
+            mtime = db_path.stat().st_mtime
+        except OSError:
+            pass
+        wal = db_path.parent / "cookies.sqlite-wal"
+        try:
+            if wal.exists():
+                mtime = max(mtime, wal.stat().st_mtime)
+        except OSError:
+            pass
+        return (mtime, 1 if "default-release" in db_path.parent.name else 0)
+
+    candidates.sort(key=_profile_sort_key, reverse=True)
 
     for db in candidates:
         try:

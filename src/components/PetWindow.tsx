@@ -793,8 +793,8 @@ export function PetWindow() {
       onPointerDown={handleStagePointerDown}
       onPointerMove={handleStagePointerMove}
       onPointerUp={handleStagePointerUp}
-      onPointerCancel={handleStagePointerUp}
-      onLostPointerCapture={handleStagePointerUp}
+      onPointerCancel={cancelActiveGestures}
+      onLostPointerCapture={cancelActiveGestures}
       onContextMenu={handleStageContextMenu}
       onWheel={handleStageWheel}
     >

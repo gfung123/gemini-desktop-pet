@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import type { SidecarStatus } from '../types/companionApi';
 import { DEFAULT_SYSTEM_PROMPT } from '../pet/emotionProtocol';
+import { shouldSubmitChatEnter } from '../pet/hitZones';
 import { DEFAULT_PET_SETTINGS, type PetUserSettings } from '../pet/petSettings';
 
 interface ChatMessage {
@@ -214,7 +215,14 @@ export function ChatWindow() {
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
+    if (
+      shouldSubmitChatEnter({
+        key: e.key,
+        shiftKey: e.shiftKey,
+        isComposing: e.nativeEvent.isComposing,
+        keyCode: e.keyCode,
+      })
+    ) {
       e.preventDefault();
       void handleSend();
     }

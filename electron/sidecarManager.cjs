@@ -69,18 +69,26 @@ function createSidecarManager(options) {
   let startingPromise = null;
   let stopped = false;
   let lastStderr = '';
+  let spawnFailed = false;
 
   function baseUrl() {
     return `http://127.0.0.1:${port}`;
   }
 
+  function startingStatus() {
+    return {
+      status: 'starting',
+      ready: false,
+      cookie_source: null,
+      error_code: 'starting',
+      error: '正在偵測本機 Firefox 的 Gemini 登入狀態…',
+      model: 'gemini-web-default',
+    };
+  }
+
   async function requestJson(urlPath, init = {}) {
     if (!port) {
-      return {
-        ok: false,
-        status: 503,
-        data: { status: 'starting', ready: false, error_code: 'starting', error: '本機 Gemini 服務啟動中…' },
-      };
+      return { ok: false, status: 503, data: startingStatus() };
     }
     const headers = {
       Authorization: `Bearer ${token}`,
@@ -99,6 +107,9 @@ function createSidecarManager(options) {
       }
       return { ok: res.ok, status: res.status, data };
     } catch (err) {
+      if (startingPromise) {
+        return { ok: false, status: 503, data: startingStatus() };
+      }
       return {
         ok: false,
         status: 503,
@@ -114,26 +125,74 @@ function createSidecarManager(options) {
 
   async function start() {
     if (startingPromise) return startingPromise;
+    if (child && child.exitCode === null) {
+      return getStatus();
+    }
     stopped = false;
+    spawnFailed = false;
+    lastStderr = '';
+
     startingPromise = (async () => {
-      port = await pickFreeLoopbackPort();
+      const pickedPort = await pickFreeLoopbackPort();
+      if (stopped) {
+        return {
+          status: 'stopped',
+          ready: false,
+          error_code: 'stopped',
+          error: 'Sidecar stopped during startup',
+        };
+      }
+      port = pickedPort;
       const args = [...baseArgs, '--port', String(port)];
       if (cacheDir) {
         args.push('--cache-dir', cacheDir);
       }
 
-      const proc = spawn(command, args, {
-        cwd,
-        env: {
-          ...process.env,
-          ...env,
-          SIDECAR_TOKEN: token,
-          PYTHONUNBUFFERED: '1',
-        },
-        stdio: ['ignore', 'pipe', 'pipe'],
-        windowsHide: true,
-      });
+      let proc;
+      try {
+        proc = spawn(command, args, {
+          cwd,
+          env: {
+            ...process.env,
+            ...env,
+            SIDECAR_TOKEN: token,
+            PYTHONUNBUFFERED: '1',
+          },
+          stdio: ['ignore', 'ignore', 'pipe'],
+          windowsHide: true,
+        });
+      } catch (err) {
+        spawnFailed = true;
+        lastStderr = err instanceof Error ? err.message : String(err);
+        logger?.warn?.(`[sidecar] spawn failed: ${lastStderr}`);
+        return {
+          status: 'degraded',
+          ready: false,
+          error_code: 'init_failed',
+          error: lastStderr,
+        };
+      }
+
+      if (stopped) {
+        killProcessTree(proc.pid);
+        return {
+          status: 'stopped',
+          ready: false,
+          error_code: 'stopped',
+          error: 'Sidecar stopped during startup',
+        };
+      }
+
       child = proc;
+
+      proc.on('error', (err) => {
+        spawnFailed = true;
+        lastStderr = err instanceof Error ? err.message : String(err);
+        logger?.warn?.(`[sidecar] process error: ${lastStderr}`);
+        if (child === proc) {
+          child = null;
+        }
+      });
 
       proc.stderr?.on('data', (chunk) => {
         const text = chunk.toString('utf8').trim();
@@ -149,7 +208,7 @@ function createSidecarManager(options) {
       });
 
       const deadline = Date.now() + startupTimeoutMs;
-      while (!stopped && Date.now() < deadline) {
+      while (!stopped && !spawnFailed && Date.now() < deadline) {
         if (!child || child.exitCode !== null) {
           break;
         }
@@ -158,6 +217,16 @@ function createSidecarManager(options) {
           return probe.data;
         }
         await sleep(150);
+      }
+
+      if (stopped) {
+        if (proc.pid) killProcessTree(proc.pid);
+        return {
+          status: 'stopped',
+          ready: false,
+          error_code: 'stopped',
+          error: 'Sidecar stopped',
+        };
       }
 
       if (!child || child.exitCode !== null) {
@@ -182,10 +251,20 @@ function createSidecarManager(options) {
     stopped = true;
     const proc = child;
     child = null;
+    port = 0;
     if (!proc) return;
     const pid = proc.pid;
+    if (process.platform === 'win32') {
+      // Kill the full process tree directly on Windows so launcher stubs (e.g. venv python) never orphan children
+      if (pid) killProcessTree(pid);
+      const deadline = Date.now() + 800;
+      while (pid && isPidAlive(pid) && Date.now() < deadline) {
+        await sleep(50);
+      }
+      return;
+    }
     try {
-      proc.kill();
+      proc.kill('SIGTERM');
     } catch {
       // ignore
     }
@@ -199,13 +278,16 @@ function createSidecarManager(options) {
   }
 
   async function getStatus() {
-    if (!child && !port) {
+    if (startingPromise) {
+      return startingStatus();
+    }
+    if (!child || child.exitCode !== null || !port) {
       return {
-        status: 'starting',
+        status: 'degraded',
         ready: false,
         cookie_source: null,
-        error_code: 'starting',
-        error: '本機 Gemini 服務啟動中…',
+        error_code: spawnFailed ? 'init_failed' : 'starting',
+        error: lastStderr || '本機 Gemini 服務尚未啟動，請點「重新偵測」重試。',
         model: 'gemini-web-default',
       };
     }
@@ -214,11 +296,20 @@ function createSidecarManager(options) {
   }
 
   async function reloadCookies() {
+    if (!child || child.exitCode !== null || !port) {
+      const booted = await start();
+      if (!child || child.exitCode !== null || !port) {
+        return booted;
+      }
+    }
     const res = await requestJson('/reload-cookies', { method: 'POST' });
     return res.data;
   }
 
   async function sendChat(message, systemPrompt) {
+    if (!child || child.exitCode !== null || !port) {
+      await start();
+    }
     return requestJson('/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -230,6 +321,9 @@ function createSidecarManager(options) {
   }
 
   async function resetChat() {
+    if (!child || child.exitCode !== null || !port) {
+      return { ok: true };
+    }
     const res = await requestJson('/reset', { method: 'POST' });
     return res.data;
   }

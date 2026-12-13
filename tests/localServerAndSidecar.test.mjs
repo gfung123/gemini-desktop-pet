@@ -231,3 +231,113 @@ server.listen(port, '127.0.0.1');
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('sidecarManager handles missing binary safely, avoids stop-during-start race, and restarts on reloadCookies', async () => {
+  // 1. Missing binary must not crash process with unhandled error event
+  const badMgr = createSidecarManager({
+    command: 'C:\\nonexistent\\definitely-missing-gemini-sidecar.exe',
+    baseArgs: [],
+    startupTimeoutMs: 1000,
+  });
+  const badStatus = await badMgr.start();
+  assert.equal(badStatus.ready, false);
+  await badMgr.stop();
+
+  // 2. Calling stop() while start() is awaiting port must not spawn an orphan
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-pet-race-'));
+  const mockScript = path.join(tmpDir, 'mock-sidecar-race.cjs');
+  fs.writeFileSync(
+    mockScript,
+    `
+const http = require('node:http');
+const port = Number(process.argv[process.argv.indexOf('--port') + 1]);
+const token = process.env.SIDECAR_TOKEN || '';
+// Spam >16KB to stdout to prove parent does not deadlock on unread stdout pipe
+process.stdout.write('x'.repeat(20000) + '\\n');
+http.createServer((req, res) => {
+  if (req.headers.authorization !== 'Bearer ' + token) { res.writeHead(401); res.end('{}'); return; }
+  res.writeHead(200, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify({ status: 'ok', ready: true, error_code: null }));
+}).listen(port, '127.0.0.1');
+`
+  );
+  const raceMgr = createSidecarManager({ command: process.execPath, baseArgs: [mockScript] });
+  try {
+    const startPromise = raceMgr.start();
+    await raceMgr.stop();
+    await startPromise;
+    assert.equal(raceMgr.getPid(), null, 'No child PID may survive stop() during start()');
+
+    // 3. reloadCookies() recovers by restarting stopped sidecar
+    const recovered = await raceMgr.reloadCookies();
+    assert.equal(recovered.ready, true);
+    assert.ok(raceMgr.getPid() > 0);
+  } finally {
+    await raceMgr.stop();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('localServer blocks cross-port localhost Origin CSRF and fails closed on missing Host', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-pet-csrf-'));
+  fs.writeFileSync(path.join(tmpDir, 'index.html'), '<html>ok</html>');
+  const server = createLocalServer({
+    distDir: tmpDir,
+    preferredPort: 0,
+    sidecarClient: {
+      getStatus: async () => ({ status: 'ok', ready: true }),
+      reloadCookies: async () => ({ status: 'ok', ready: true }),
+      sendChat: async () => ({ ok: true, status: 200, data: { reply: 'ok', emotion: 'happy' } }),
+      resetChat: async () => ({ ok: true }),
+    },
+  });
+  try {
+    const { port } = await server.start();
+    // Cross-port localhost Origin must be rejected (403)
+    const crossPortStatus = await new Promise((resolve, reject) => {
+      const req = http.request(
+        {
+          hostname: '127.0.0.1',
+          port,
+          path: '/api/chat/send',
+          method: 'POST',
+          headers: {
+            Host: `127.0.0.1:${port}`,
+            Origin: 'http://localhost:3000',
+            'Content-Type': 'text/plain',
+          },
+        },
+        (res) => resolve(res.statusCode)
+      );
+      req.on('error', reject);
+      req.end(JSON.stringify({ message: 'csrf' }));
+    });
+    assert.equal(crossPortStatus, 403, 'Cross-port localhost Origin must be rejected');
+
+    // Missing Host header fails closed
+    const { isAuthorizedLoopback } = require('../electron/localServer.cjs');
+    assert.equal(
+      isAuthorizedLoopback({ socket: { remoteAddress: '127.0.0.1' }, headers: {} }, port),
+      false,
+      'Missing Host header must fail closed'
+    );
+  } finally {
+    await server.stop();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('firefoxLauncher resolves installed Firefox executable path', () => {
+  const { resolveFirefoxExecutable } = require('../electron/firefoxLauncher.cjs');
+  const found = resolveFirefoxExecutable({
+    env: { PROGRAMFILES: 'C:\\Program Files', 'PROGRAMFILES(X86)': 'C:\\Program Files (x86)', LOCALAPPDATA: 'C:\\Users\\u\\AppData\\Local' },
+    existsSync: (p) => p === 'C:\\Program Files\\Mozilla Firefox\\firefox.exe',
+  });
+  assert.equal(found, 'C:\\Program Files\\Mozilla Firefox\\firefox.exe');
+
+  const missing = resolveFirefoxExecutable({
+    env: {},
+    existsSync: () => false,
+  });
+  assert.equal(missing, null);
+});

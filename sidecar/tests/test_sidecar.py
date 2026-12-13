@@ -261,3 +261,121 @@ def test_sidecar_chat_multi_turn_and_auto_reload_on_expiry() -> None:
         )
         assert r4.status_code == 401
         assert r4.json()["error_code"] == "auth_required"
+
+
+def test_cookies_wal_mtime_and_special_char_temp_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import os
+
+    now_ms = int(time.time() * 1000)
+    future_ms = now_ms + 3_600_000
+    appdata = tmp_path / "Roaming#1"
+    localappdata = tmp_path / "Local"
+
+    # Older profile with stale cookie
+    old_db = appdata / "Mozilla" / "Firefox" / "Profiles" / "old.default" / "cookies.sqlite"
+    _create_cookies_db(
+        old_db,
+        [("__Secure-1PSID", "old_psid_1111111111", ".google.com", "/", future_ms)],
+    )
+
+    # Active WAL-mode profile whose main cookies.sqlite mtime is older, but -wal has fresh login
+    wal_db = appdata / "Mozilla" / "Firefox" / "Profiles" / "active.default-release" / "cookies.sqlite"
+    _create_cookies_db(wal_db, [])
+    conn = sqlite3.connect(wal_db)
+    try:
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA wal_autocheckpoint=0")
+        conn.execute(
+            "INSERT INTO moz_cookies (name, value, host, path, expiry) VALUES (?, ?, ?, ?, ?)",
+            ("__Secure-1PSID", "wal_fresh_psid_9999", ".google.com", "/", future_ms),
+        )
+        conn.commit()
+        # Make main db files look older than old_db, while -wal is newer
+        old_t = time.time() - 500
+        os.utime(wal_db, (old_t, old_t))
+        os.utime(old_db, (old_t + 100, old_t + 100))
+        wal_file = wal_db.parent / "cookies.sqlite-wal"
+        assert wal_file.exists()
+        os.utime(wal_file, (time.time() + 10, time.time() + 10))
+
+        # Point tempdir to a directory containing '#' to verify non-URI sqlite opening
+        special_tmp = tmp_path / "tmp#dir"
+        special_tmp.mkdir()
+        monkeypatch.setenv("TMP", str(special_tmp))
+        monkeypatch.setenv("TEMP", str(special_tmp))
+
+        bundle, err_code = find_firefox_cookie_status(
+            appdata_dir=appdata, localappdata_dir=localappdata
+        )
+    finally:
+        conn.close()
+
+    assert err_code is None
+    assert bundle is not None
+    assert bundle.secure_1psid == "wal_fresh_psid_9999"
+
+
+def test_sidecar_health_responds_immediately_while_init_slow() -> None:
+    import asyncio
+
+    bundle = CookieBundle(
+        secure_1psid="psid_slow_1234567890",
+        secure_1psidts="psidts_slow_1234567890",
+        source="firefox-sqlite:slow",
+    )
+    release_init = asyncio.Event()
+
+    class _SlowClient(_FakeClient):
+        async def init(self, **_kwargs) -> None:
+            await release_init.wait()
+
+    backend = GeminiChatBackend(
+        cookie_loader=lambda: (bundle, None),
+        client_factory=lambda _b: _SlowClient([]),
+    )
+    app = create_app(token="tok-slow", backend=backend)
+    headers = {"Authorization": "Bearer tok-slow"}
+
+    t0 = time.monotonic()
+    with TestClient(app) as client:
+        res = client.get("/health", headers=headers)
+        elapsed = time.monotonic() - t0
+        assert elapsed < 1.0, "lifespan must not block /health while client.init is running"
+        assert res.status_code == 200
+        data = res.json()
+        assert data["ready"] is False
+        assert data["error_code"] == "starting"
+        release_init.set()
+
+
+def test_sidecar_rejects_unauthenticated_guest_and_clears_stale_cache(tmp_path: Path) -> None:
+    bundle = CookieBundle(
+        secure_1psid="psid_guest_1234567890",
+        secure_1psidts="psidts_guest_1234567890",
+        source="firefox-sqlite:guest",
+    )
+    cache_dir = tmp_path / "cache"
+    cache_dir.mkdir()
+    stale_cache = cache_dir / ".cached_cookies_old.json"
+    stale_cache.write_text('{"stale": true}', encoding="utf-8")
+
+    class _GuestClient(_FakeClient):
+        def _check_account_status(self, raise_error: bool = False) -> bool:
+            return False
+
+    backend = GeminiChatBackend(
+        cookie_loader=lambda: (bundle, None),
+        client_factory=lambda _b: _GuestClient([]),
+        cookie_cache_dir=cache_dir,
+    )
+    app = create_app(token="tok-guest", backend=backend)
+    headers = {"Authorization": "Bearer tok-guest"}
+
+    with TestClient(app) as client:
+        # Wait briefly for background init
+        res = client.post("/reload-cookies", headers=headers)
+        assert res.status_code == 200
+        data = res.json()
+        assert data["ready"] is False
+        assert data["error_code"] == "not_logged_in"
+        assert not stale_cache.exists(), "stale cached cookie file must be purged before reload"

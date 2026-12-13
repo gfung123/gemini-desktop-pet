@@ -27,6 +27,7 @@ const {
 const { createSettingsStore } = require('./settingsStore.cjs');
 const { createSidecarManager } = require('./sidecarManager.cjs');
 const { createLocalServer } = require('./localServer.cjs');
+const { launchUrlInFirefox } = require('./firefoxLauncher.cjs');
 
 const PREFERRED_SERVER_PORT = Number(process.env.GEMINI_PET_PORT || 18995);
 const CHAT_WIN_SIZE = { width: 340, height: 470 };
@@ -56,7 +57,8 @@ let cursorTimer = null;
 let gestureTimer = null;
 let saveBoundsTimer = null;
 let isQuitting = false;
-let cleanupDone = false;
+let cleanupPromise = null;
+let cleanupFinished = false;
 
 let currentPassthrough = true;
 let currentForward = true;
@@ -456,22 +458,27 @@ function stopCursorPolling() {
 }
 
 async function runCleanup() {
-  if (cleanupDone) return;
-  cleanupDone = true;
-  stopGestureLoop(false);
-  stopCursorPolling();
-  flushSaveBoundsNow();
-  platformInput?.dispose();
-  if (tray) {
-    tray.destroy();
-    tray = null;
-  }
-  if (sidecarManager) {
-    await sidecarManager.stop();
-  }
-  if (localServer) {
-    await localServer.stop();
-  }
+  if (cleanupPromise) return cleanupPromise;
+  cleanupPromise = (async () => {
+    try { stopGestureLoop(false); } catch {}
+    try { stopCursorPolling(); } catch {}
+    try { flushSaveBoundsNow(); } catch {}
+    try { platformInput?.dispose(); } catch {}
+    try {
+      if (tray) {
+        tray.destroy();
+        tray = null;
+      }
+    } catch {}
+    if (sidecarManager) {
+      try { await sidecarManager.stop(); } catch {}
+    }
+    if (localServer) {
+      try { await localServer.stop(); } catch {}
+    }
+    cleanupFinished = true;
+  })();
+  return cleanupPromise;
 }
 
 function gracefulQuit() {
@@ -479,8 +486,8 @@ function gracefulQuit() {
   isQuitting = true;
   sendToPet('pet:main-action', { type: 'before-quit' });
   void runCleanup().finally(() => {
-    if (chatWin && !chatWin.isDestroyed()) chatWin.destroy();
-    if (petWin && !petWin.isDestroyed()) petWin.destroy();
+    try { if (chatWin && !chatWin.isDestroyed()) chatWin.destroy(); } catch {}
+    try { if (petWin && !petWin.isDestroyed()) petWin.destroy(); } catch {}
     app.exit(0);
   });
 }
@@ -701,6 +708,9 @@ function setupIpc() {
     try {
       const parsed = new URL(String(rawUrl || ''));
       if (parsed.protocol !== 'https:') return false;
+      if (parsed.hostname === 'gemini.google.com' && launchUrlInFirefox(parsed.toString())) {
+        return true;
+      }
       await shell.openExternal(parsed.toString());
       return true;
     } catch {
@@ -769,8 +779,9 @@ function createWindows(origin) {
     scheduleSaveBounds();
     if (runtimeState.chatOpen) dockChatWindow();
   });
-  petWin.on('close', () => {
+  petWin.on('close', (e) => {
     if (!isQuitting) {
+      e.preventDefault();
       gracefulQuit();
     }
   });
@@ -864,14 +875,22 @@ app.whenReady().then(async () => {
   setupTray();
   createWindows(baseOrigin);
 
-  // Non-blocking background sidecar startup
-  void sidecarManager.start().then((st) => {
+  // Non-blocking background sidecar startup; poll briefly if sidecar is still running async init
+  void sidecarManager.start().then(async (st) => {
     emitPetEvent({ type: 'chat:status', status: st });
+    if (st && st.error_code === 'starting') {
+      for (let i = 0; i < 60 && !isQuitting; i++) {
+        await new Promise((r) => setTimeout(r, 1000));
+        const next = await sidecarManager.getStatus();
+        emitPetEvent({ type: 'chat:status', status: next });
+        if (!next || next.error_code !== 'starting') break;
+      }
+    }
   });
 });
 
 app.on('before-quit', (e) => {
-  if (!cleanupDone) {
+  if (!cleanupFinished) {
     e.preventDefault();
     gracefulQuit();
   }

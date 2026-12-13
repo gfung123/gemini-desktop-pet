@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { classifyPetZone, createPetGestureController, getZoneReaction } from '../src/pet/hitZones.ts';
+import { classifyPetZone, createPetGestureController, getZoneReaction, shouldSubmitChatEnter } from '../src/pet/hitZones.ts';
 import { parseEmotionTag, DEFAULT_SYSTEM_PROMPT } from '../src/pet/emotionProtocol.ts';
 
 const require = createRequire(import.meta.url);
@@ -145,4 +145,28 @@ test('computeChatDockBounds flips sides and clamps on multi-monitor negative-X d
   assert.ok(negLeft.x + negLeft.width <= leftMonitor.x + leftMonitor.width);
   assert.ok(negLeft.y >= leftMonitor.y);
   assert.ok(negLeft.y + negLeft.height <= leftMonitor.y + leftMonitor.height);
+});
+
+test('headpat tolerates 18px upward/downward arc without dragging and vertical slide never fires tap', () => {
+  const ctrl = createPetGestureController();
+
+  // Natural 18px vertical arc during horizontal rubbing in head zone -> still headpat, not drag
+  ctrl.onDown(170, 100, 'head', 5000);
+  const a1 = ctrl.onMove(192, 82, 5040); // +22px right, -18px up
+  const a2 = ctrl.onMove(160, 102, 5090); // -32px left (reversal)
+  assert.notEqual(a1.type, 'start-drag', 'Upward arc while starting headpat must not drag');
+  assert.equal(a2.type, 'headpat', 'Horizontal rubbing with 18px arc must enter headpat');
+  assert.equal(ctrl.onUp(5150).type, 'headpat-end');
+
+  // 12px vertical slide in head zone released quickly (<280ms) must NOT trigger tap
+  ctrl.onDown(170, 100, 'head', 6000);
+  ctrl.onMove(171, 112, 6080);
+  assert.equal(ctrl.onUp(6140).type, 'none', 'Vertical slide >= 6px must not fire tap');
+});
+
+test('shouldSubmitChatEnter ignores IME composition and Shift+Enter', () => {
+  assert.equal(shouldSubmitChatEnter({ key: 'Enter', shiftKey: false, isComposing: true, keyCode: 229 }), false);
+  assert.equal(shouldSubmitChatEnter({ key: 'Enter', shiftKey: false, isComposing: false, keyCode: 229 }), false);
+  assert.equal(shouldSubmitChatEnter({ key: 'Enter', shiftKey: true, isComposing: false, keyCode: 13 }), false);
+  assert.equal(shouldSubmitChatEnter({ key: 'Enter', shiftKey: false, isComposing: false, keyCode: 13 }), true);
 });

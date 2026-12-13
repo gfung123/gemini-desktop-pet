@@ -26,37 +26,52 @@ const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', '::1']);
 const WS_OPEN = 1;
 
 function isLoopbackAddress(addr) {
-  if (!addr) return true;
+  if (!addr) return false;
   return addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1';
 }
 
-function isLoopbackHostHeader(hostHeader) {
-  if (!hostHeader) return true;
+function isLoopbackHostHeader(hostHeader, expectedPort) {
+  if (!hostHeader) return false;
   const host = String(hostHeader).trim().toLowerCase();
   if (host.startsWith('[')) {
     const end = host.indexOf(']');
-    return end > 0 && LOOPBACK_HOSTS.has(host.slice(0, end + 1));
+    if (end <= 0) return false;
+    const hostname = host.slice(0, end + 1);
+    if (!LOOPBACK_HOSTS.has(hostname)) return false;
+    const rest = host.slice(end + 1);
+    if (expectedPort && rest && rest !== `:${expectedPort}`) return false;
+    return true;
   }
-  const hostname = host.split(':')[0];
-  return LOOPBACK_HOSTS.has(hostname);
+  const parts = host.split(':');
+  if (!LOOPBACK_HOSTS.has(parts[0])) return false;
+  if (expectedPort && parts[1] && Number(parts[1]) !== expectedPort) return false;
+  return true;
 }
 
-function isAllowedOrigin(origin) {
+function isAllowedOrigin(origin, expectedPort, extraAllowedOrigins) {
+  // Non-browser local callers (curl, scripts, Electron main) omit Origin
   if (!origin) return true;
   try {
     const u = new URL(origin);
     if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
-    return LOOPBACK_HOSTS.has(u.hostname.toLowerCase());
+    const normalized = `${u.protocol}//${u.host.toLowerCase()}`;
+    if (extraAllowedOrigins && extraAllowedOrigins.has(normalized)) return true;
+    if (!LOOPBACK_HOSTS.has(u.hostname.toLowerCase())) return false;
+    if (expectedPort) {
+      const originPort = u.port ? Number(u.port) : u.protocol === 'https:' ? 443 : 80;
+      return originPort === expectedPort;
+    }
+    return true;
   } catch {
     return false;
   }
 }
 
-function isAuthorizedLoopback(req) {
+function isAuthorizedLoopback(req, expectedPort, extraAllowedOrigins) {
   return (
     isLoopbackAddress(req.socket?.remoteAddress) &&
-    isLoopbackHostHeader(req.headers?.host) &&
-    isAllowedOrigin(req.headers?.origin)
+    isLoopbackHostHeader(req.headers?.host, expectedPort) &&
+    isAllowedOrigin(req.headers?.origin, expectedPort, extraAllowedOrigins)
   );
 }
 
@@ -123,8 +138,14 @@ function createLocalServer(options) {
     sidecarClient,
     onPetEvent = () => {},
     getSystemPrompt = () => '',
+    allowedOrigins = [],
   } = options || {};
 
+  const extraOrigins = new Set(
+    (Array.isArray(allowedOrigins) ? allowedOrigins : [])
+      .filter((o) => typeof o === 'string' && o.trim())
+      .map((o) => o.trim().toLowerCase().replace(/\/+$/, ''))
+  );
   const resolvedDist = path.resolve(distDir);
   const wsClients = new Map();
   let httpServer = null;
@@ -188,7 +209,16 @@ function createLocalServer(options) {
       res.end();
       return;
     }
-    fs.createReadStream(filePath).pipe(res);
+    const stream = fs.createReadStream(filePath);
+    stream.on('error', () => {
+      if (!res.headersSent) {
+        res.writeHead(500);
+      }
+      if (!res.writableEnded) {
+        res.end();
+      }
+    });
+    stream.pipe(res);
   }
 
   async function handleRequest(req, res) {
@@ -196,12 +226,11 @@ function createLocalServer(options) {
     const urlPath = reqUrl.pathname;
 
     if (urlPath.startsWith('/api/')) {
-      if (!isAuthorizedLoopback(req)) {
+      if (!isAuthorizedLoopback(req, activePort, extraOrigins)) {
         sendJson(res, 403, { ok: false, error: 'Loopback access only' });
         return;
       }
 
-      // Chat proxy endpoints
       if (urlPath === '/api/chat/status' && req.method === 'GET') {
         const st = await sidecarClient.getStatus();
         sendJson(res, 200, st);
@@ -259,7 +288,6 @@ function createLocalServer(options) {
         return;
       }
 
-      // Agent Driver endpoints (for external Coding Agents / automation)
       if (urlPath === '/api/agent/status' && req.method === 'GET') {
         const clients = [...wsClients.values()].map((c) => ({
           id: c.id,
@@ -353,13 +381,17 @@ function createLocalServer(options) {
 
   async function start() {
     httpServer = http.createServer((req, res) => {
-      void handleRequest(req, res);
+      handleRequest(req, res).catch((err) => {
+        if (!res.writableEnded) {
+          sendJson(res, 500, { ok: false, error: err instanceof Error ? err.message : 'Internal error' });
+        }
+      });
     });
     wss = new WebSocketServer({ noServer: true });
 
     httpServer.on('upgrade', (req, socket, head) => {
       const reqUrl = new URL(req.url || '/', 'http://127.0.0.1');
-      if (reqUrl.pathname !== '/ws/agent-driver' || !isAuthorizedLoopback(req)) {
+      if (reqUrl.pathname !== '/ws/agent-driver' || !isAuthorizedLoopback(req, activePort, extraOrigins)) {
         socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
         socket.destroy();
         return;
@@ -387,7 +419,7 @@ function createLocalServer(options) {
     try {
       activePort = await listenLoopback(httpServer, preferredPort);
     } catch (err) {
-      if (preferredPort !== 0 && err && err.code === 'EADDRINUSE') {
+      if (preferredPort !== 0 && err && (err.code === 'EADDRINUSE' || err.code === 'EACCES')) {
         activePort = await listenLoopback(httpServer, 0);
       } else {
         throw err;
@@ -410,8 +442,9 @@ function createLocalServer(options) {
     }
     wsClients.clear();
     if (wss) {
-      await new Promise((resolve) => wss.close(() => resolve()));
+      const s = wss;
       wss = null;
+      await new Promise((resolve) => s.close(() => resolve()));
     }
     if (httpServer) {
       const srv = httpServer;

@@ -96,6 +96,20 @@ const HEADPAT_MAX_VERTICAL_DRIFT_PX = 32;
 const TAP_MAX_DURATION_MS = 280;
 const DOUBLE_TAP_WINDOW_MS = 320;
 
+export interface ChatKeyEventLike {
+  key: string;
+  shiftKey: boolean;
+  isComposing?: boolean;
+  keyCode?: number;
+}
+
+/** Returns true only for an explicit non-IME, non-Shift Enter keypress. */
+export function shouldSubmitChatEnter(ev: ChatKeyEventLike): boolean {
+  if (ev.key !== 'Enter' || ev.shiftKey) return false;
+  if (ev.isComposing || ev.keyCode === 229) return false;
+  return true;
+}
+
 export function createPetGestureController(): PetGestureController {
   let mode: 'idle' | 'pending' | 'dragging' | 'headpat' = 'idle';
   let zone: PetHitZone = 'body';
@@ -104,6 +118,7 @@ export function createPetGestureController(): PetGestureController {
   let lastX = 0;
   let downTime = 0;
   let horizTravel = 0;
+  let maxDist = 0;
   let lastDir: -1 | 0 | 1 = 0;
   let reversals = 0;
   let lastTapTime = 0;
@@ -118,6 +133,7 @@ export function createPetGestureController(): PetGestureController {
       lastX = x;
       downTime = nowMs;
       horizTravel = 0;
+      maxDist = 0;
       lastDir = 0;
       reversals = 0;
       return { type: 'none' };
@@ -134,6 +150,7 @@ export function createPetGestureController(): PetGestureController {
       const totalDx = x - downX;
       const totalDy = y - downY;
       const dist = Math.hypot(totalDx, totalDy);
+      if (dist > maxDist) maxDist = dist;
       lastX = x;
 
       if (mode === 'headpat') {
@@ -167,8 +184,14 @@ export function createPetGestureController(): PetGestureController {
           };
         }
 
-        // Deliberate vertical or long straight drag -> window drag
-        if (absDy >= HEAD_DOWN_DRAG_PX || (reversals === 0 && Math.abs(totalDx) >= 48)) {
+        // Straight downward pull or excessive vertical drift / long straight horizontal pull -> window drag
+        const straightDownDrag =
+          totalDy >= HEAD_DOWN_DRAG_PX && reversals === 0 && Math.abs(totalDx) < 16;
+        if (
+          straightDownDrag ||
+          absDy >= HEADPAT_MAX_VERTICAL_DRIFT_PX ||
+          (reversals === 0 && Math.abs(totalDx) >= 48)
+        ) {
           mode = 'dragging';
           return { type: 'start-drag' };
         }
@@ -196,7 +219,7 @@ export function createPetGestureController(): PetGestureController {
       }
       if (prevMode === 'pending') {
         const elapsed = nowMs - downTime;
-        if (elapsed <= TAP_MAX_DURATION_MS && horizTravel < DRAG_THRESHOLD_PX) {
+        if (elapsed <= TAP_MAX_DURATION_MS && maxDist < DRAG_THRESHOLD_PX) {
           if (nowMs - lastTapTime <= DOUBLE_TAP_WINDOW_MS && lastTapZone === prevZone) {
             lastTapTime = 0;
             return { type: 'double-tap', zone: prevZone };
@@ -212,6 +235,7 @@ export function createPetGestureController(): PetGestureController {
     reset() {
       mode = 'idle';
       horizTravel = 0;
+      maxDist = 0;
       lastDir = 0;
       reversals = 0;
     },

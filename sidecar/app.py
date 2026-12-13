@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import asyncio
+import contextlib
+import hmac
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -23,13 +26,21 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
-        try:
-            await active_backend.init()
-        except Exception:
-            pass
+        async def _bg_init() -> None:
+            try:
+                await active_backend.init()
+            except Exception:
+                pass
+
+        init_task = asyncio.create_task(_bg_init())
+        # Yield control once so instant local failures/successes populate status before first request
+        await asyncio.sleep(0)
         try:
             yield
         finally:
+            init_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await init_task
             await active_backend.close()
 
     app = FastAPI(title="Gemini Pet Sidecar", lifespan=lifespan)
@@ -40,7 +51,7 @@ def create_app(
         if not authorization or not authorization.startswith("Bearer "):
             raise HTTPException(status_code=401, detail="Missing Bearer token")
         provided = authorization.split(" ", 1)[1].strip()
-        if provided != token:
+        if not hmac.compare_digest(provided, token):
             raise HTTPException(status_code=401, detail="Invalid Bearer token")
 
     @app.get("/health")
