@@ -1,7 +1,7 @@
 # Gemini Desktop Pet — Design Specification
 
 **Date:** 2026-12-13  
-**Project Root:** `C:\Users\User\Desktop\LIVE2D\gemini-desktop-pet`  
+**Project Root:** `./gemini-desktop-pet`  
 **Status:** Approved
 
 ## 1. Intent & Goals

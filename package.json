@@ -4,6 +4,12 @@
   "private": true,
   "description": "Standalone Windows Live2D Desktop Pet for Gemini with Firefox-cookie Gemini chat",
   "author": "gfung612",
+  "license": "AGPL-3.0-only",
+  "homepage": "https://github.com/gfung612/gemini-desktop-pet",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/gfung612/gemini-desktop-pet.git"
+  },
   "main": "electron/main.cjs",
   "type": "module",
   "scripts": {

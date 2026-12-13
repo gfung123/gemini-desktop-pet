@@ -4,7 +4,7 @@
 
 **Goal:** Build and package **Gemini Pet**, a standalone Windows Electron desktop pet `.exe` (NSIS installer + portable zip) featuring the 50-part Gemini Live2D character, hit-zone headpat/tap reactions, a docked glassmorphic chat window powered by a bundled Firefox-cookie Python sidecar (`gemini-webapi`), local Coding Agent status sync, and launch-at-startup.
 
-**Architecture:** A standalone project at `C:\Users\User\Desktop\LIVE2D\gemini-desktop-pet` reuses the WebGL2 + Physics3 rendering engine and 50-part Gemini character assets from `langcore-live2d-studio`. Electron Main hosts two windows (a non-focusable transparent `PetWindow` with Win32 pixel-accurate passthrough and a focusable auto-docked `ChatWindow`), a loopback-only HTTP/WebSocket bridge (`localServer.cjs`) for static hosting, chat proxying, and Agent Driver state sync, and a bundled PyInstaller `--onedir` Python sidecar (`sidecar/`) that reads Firefox `cookies.sqlite` via read-only temp copies and maintains a `gemini-webapi` `ChatSession`.
+**Architecture:** A standalone project at `./gemini-desktop-pet` reuses the WebGL2 + Physics3 rendering engine and 50-part Gemini character assets from `langcore-live2d-studio`. Electron Main hosts two windows (a non-focusable transparent `PetWindow` with Win32 pixel-accurate passthrough and a focusable auto-docked `ChatWindow`), a loopback-only HTTP/WebSocket bridge (`localServer.cjs`) for static hosting, chat proxying, and Agent Driver state sync, and a bundled PyInstaller `--onedir` Python sidecar (`sidecar/`) that reads Firefox `cookies.sqlite` via read-only temp copies and maintains a `gemini-webapi` `ChatSession`.
 
 **Tech Stack:** Electron 35, React 19, TypeScript 5.9, Vite 6, Tailwind CSS 4, WebGL2, `koffi`, `ws`, `pinyin-pro`, `electron-builder`, Python 3.14, FastAPI, Uvicorn, `gemini-webapi`, PyInstaller (`--onedir`), `node:test`, `pytest`.
 
@@ -105,7 +105,7 @@ Commit: `git add -A && git commit -m "chore: scaffold gemini-desktop-pet with en
 
 - [ ] **Step 1: Create dedicated slim Python virtualenv (`sidecar/.venv`)**
 
-Create `sidecar/requirements.txt` (`gemini-webapi>=2.1.0`, `fastapi>=0.115.0`, `uvicorn>=0.30.0`, `pydantic>=2.12.5`) and `sidecar/requirements-dev.txt` (`pyinstaller>=6.10.0`, `pytest>=8.0.0`, `httpx>=0.27.0`). Create `sidecar/.venv` using Python 3.14 (`C:\Users\User\AppData\Local\Python\pythoncore-3.14-64\python.exe -m venv sidecar/.venv`) and install both requirement files. Verify `pillow`, `numpy`, and `browser-cookie3` are NOT installed in `sidecar/.venv`.
+Create `sidecar/requirements.txt` (`gemini-webapi>=2.1.0`, `fastapi>=0.115.0`, `uvicorn>=0.30.0`, `pydantic>=2.12.5`) and `sidecar/requirements-dev.txt` (`pyinstaller>=6.10.0`, `pytest>=8.0.0`, `httpx>=0.27.0`). Create `sidecar/.venv` using Python 3.14 (`python -m venv sidecar/.venv`) and install both requirement files. Verify `pillow`, `numpy`, and `browser-cookie3` are NOT installed in `sidecar/.venv`.
 
 - [ ] **Step 2: Write failing tests in `sidecar/tests/test_sidecar.py`**
 
