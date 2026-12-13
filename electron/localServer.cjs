@@ -1,0 +1,434 @@
+'use strict';
+
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const http = require('node:http');
+const path = require('node:path');
+const { WebSocketServer } = require('ws');
+
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+  '.txt': 'text/plain; charset=utf-8',
+  '.md': 'text/markdown; charset=utf-8',
+};
+
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', '::1']);
+const WS_OPEN = 1;
+
+function isLoopbackAddress(addr) {
+  if (!addr) return true;
+  return addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1';
+}
+
+function isLoopbackHostHeader(hostHeader) {
+  if (!hostHeader) return true;
+  const host = String(hostHeader).trim().toLowerCase();
+  if (host.startsWith('[')) {
+    const end = host.indexOf(']');
+    return end > 0 && LOOPBACK_HOSTS.has(host.slice(0, end + 1));
+  }
+  const hostname = host.split(':')[0];
+  return LOOPBACK_HOSTS.has(hostname);
+}
+
+function isAllowedOrigin(origin) {
+  if (!origin) return true;
+  try {
+    const u = new URL(origin);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+    return LOOPBACK_HOSTS.has(u.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
+function isAuthorizedLoopback(req) {
+  return (
+    isLoopbackAddress(req.socket?.remoteAddress) &&
+    isLoopbackHostHeader(req.headers?.host) &&
+    isAllowedOrigin(req.headers?.origin)
+  );
+}
+
+function sendJson(res, statusCode, payload) {
+  if (res.writableEnded) return;
+  res.writeHead(statusCode, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+  });
+  res.end(JSON.stringify(payload));
+}
+
+function readJsonBody(req, maxBytes = 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let total = 0;
+    req.on('data', (chunk) => {
+      total += chunk.length;
+      if (total > maxBytes) {
+        reject(new Error('PAYLOAD_TOO_LARGE'));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      const raw = Buffer.concat(chunks).toString('utf8').trim();
+      if (!raw) {
+        resolve({});
+        return;
+      }
+      try {
+        resolve(JSON.parse(raw));
+      } catch {
+        reject(new Error('INVALID_JSON'));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+function listenLoopback(server, port) {
+  return new Promise((resolve, reject) => {
+    const onError = (err) => {
+      server.removeListener('listening', onListening);
+      reject(err);
+    };
+    const onListening = () => {
+      server.removeListener('error', onError);
+      const addr = server.address();
+      const actualPort = typeof addr === 'object' && addr ? addr.port : port;
+      resolve(actualPort);
+    };
+    server.once('error', onError);
+    server.once('listening', onListening);
+    server.listen(port, '127.0.0.1');
+  });
+}
+
+function createLocalServer(options) {
+  const {
+    distDir,
+    preferredPort = 18995,
+    sidecarClient,
+    onPetEvent = () => {},
+    getSystemPrompt = () => '',
+  } = options || {};
+
+  const resolvedDist = path.resolve(distDir);
+  const wsClients = new Map();
+  let httpServer = null;
+  let wss = null;
+  let activePort = 0;
+
+  function relayToAgentClients(msg) {
+    const encoded = JSON.stringify(msg);
+    let delivered = 0;
+    for (const client of wsClients.values()) {
+      if (client.ws.readyState === WS_OPEN) {
+        try {
+          client.ws.send(encoded);
+          delivered++;
+        } catch {
+          // ignore closed socket
+        }
+      }
+    }
+    return delivered;
+  }
+
+  function handleStatic(req, res, urlPath) {
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      res.writeHead(405);
+      res.end('Method Not Allowed');
+      return;
+    }
+    let rel = '';
+    try {
+      rel = decodeURIComponent(urlPath.replace(/^\/+/, ''));
+    } catch {
+      res.writeHead(400);
+      res.end('Bad Request');
+      return;
+    }
+    if (!rel) rel = 'index.html';
+    const target = path.resolve(resolvedDist, rel);
+    if (!target.startsWith(resolvedDist + path.sep) && target !== resolvedDist) {
+      res.writeHead(403);
+      res.end('Forbidden');
+      return;
+    }
+    let filePath = target;
+    if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+      const fallback = path.join(resolvedDist, 'index.html');
+      if (!fs.existsSync(fallback)) {
+        res.writeHead(404);
+        res.end('Not Found');
+        return;
+      }
+      filePath = fallback;
+    }
+    const ext = path.extname(filePath).toLowerCase();
+    const mime = MIME_TYPES[ext] || 'application/octet-stream';
+    res.writeHead(200, {
+      'Content-Type': mime,
+      'Cache-Control': ext === '.html' ? 'no-store' : 'public, max-age=3600',
+    });
+    if (req.method === 'HEAD') {
+      res.end();
+      return;
+    }
+    fs.createReadStream(filePath).pipe(res);
+  }
+
+  async function handleRequest(req, res) {
+    const reqUrl = new URL(req.url || '/', `http://127.0.0.1:${activePort || preferredPort || 80}`);
+    const urlPath = reqUrl.pathname;
+
+    if (urlPath.startsWith('/api/')) {
+      if (!isAuthorizedLoopback(req)) {
+        sendJson(res, 403, { ok: false, error: 'Loopback access only' });
+        return;
+      }
+
+      // Chat proxy endpoints
+      if (urlPath === '/api/chat/status' && req.method === 'GET') {
+        const st = await sidecarClient.getStatus();
+        sendJson(res, 200, st);
+        return;
+      }
+
+      if (urlPath === '/api/chat/reload-cookies' && req.method === 'POST') {
+        const st = await sidecarClient.reloadCookies();
+        onPetEvent({ type: 'chat:status', status: st });
+        sendJson(res, 200, st);
+        return;
+      }
+
+      if (urlPath === '/api/chat/reset' && req.method === 'POST') {
+        const out = await sidecarClient.resetChat();
+        sendJson(res, 200, out);
+        return;
+      }
+
+      if (urlPath === '/api/chat/send' && req.method === 'POST') {
+        let body;
+        try {
+          body = await readJsonBody(req);
+        } catch (err) {
+          sendJson(res, 400, { ok: false, error: err.message });
+          return;
+        }
+        const message = typeof body.message === 'string' ? body.message.trim() : '';
+        if (!message) {
+          sendJson(res, 400, { ok: false, error: 'Empty message' });
+          return;
+        }
+        const systemPrompt =
+          typeof body.systemPrompt === 'string' && body.systemPrompt.trim()
+            ? body.systemPrompt
+            : getSystemPrompt();
+
+        onPetEvent({ type: 'chat:thinking', message });
+        const result = await sidecarClient.sendChat(message, systemPrompt);
+        if (result.ok) {
+          onPetEvent({
+            type: 'chat:reply',
+            reply: result.data?.reply || '',
+            emotion: result.data?.emotion || 'default',
+            sessionTurns: result.data?.session_turns || 1,
+          });
+          sendJson(res, 200, result.data);
+        } else if (result.status === 401) {
+          onPetEvent({ type: 'chat:auth-required', detail: result.data?.detail || '' });
+          sendJson(res, 401, result.data);
+        } else {
+          onPetEvent({ type: 'chat:error', detail: result.data?.detail || result.data?.error || 'Request failed' });
+          sendJson(res, result.status || 502, result.data);
+        }
+        return;
+      }
+
+      // Agent Driver endpoints (for external Coding Agents / automation)
+      if (urlPath === '/api/agent/status' && req.method === 'GET') {
+        const clients = [...wsClients.values()].map((c) => ({
+          id: c.id,
+          role: c.role,
+          characterId: c.capabilities?.characterId || 'gemini',
+        }));
+        sendJson(res, 200, {
+          ok: true,
+          port: activePort,
+          primary: clients[0]?.id || null,
+          characterId: 'gemini',
+          availableCharacters: ['gemini'],
+          clients,
+        });
+        return;
+      }
+
+      if (urlPath === '/api/agent/state' && req.method === 'POST') {
+        let body;
+        try {
+          body = await readJsonBody(req);
+        } catch (err) {
+          sendJson(res, 400, { ok: false, error: err.message });
+          return;
+        }
+        const requestId = typeof body.requestId === 'string' ? body.requestId : `req_${crypto.randomUUID().slice(0, 8)}`;
+        const delivered = relayToAgentClients({
+          type: 'state',
+          requestId,
+          payload: {
+            requestId,
+            state: body.state || 'idle',
+            expression: body.expression,
+            params: body.params,
+            props: body.props,
+          },
+        });
+        if (typeof body.bubbleText === 'string' && body.bubbleText.trim()) {
+          onPetEvent({
+            type: 'agent:bubble',
+            text: body.bubbleText.trim().slice(0, 200),
+            state: body.state || 'idle',
+            expression: body.expression || 'default',
+          });
+        }
+        sendJson(res, 200, { ok: true, requestId, delivered });
+        return;
+      }
+
+      if (urlPath === '/api/agent/perform' && req.method === 'POST') {
+        let body;
+        try {
+          body = await readJsonBody(req);
+        } catch (err) {
+          sendJson(res, 400, { ok: false, error: err.message });
+          return;
+        }
+        const requestId = typeof body.requestId === 'string' ? body.requestId : `req_${crypto.randomUUID().slice(0, 8)}`;
+        const delivered = relayToAgentClients({
+          type: 'perform',
+          requestId,
+          payload: { ...body, requestId },
+        });
+        sendJson(res, 200, { ok: true, requestId, delivered });
+        return;
+      }
+
+      if (urlPath === '/api/agent/interrupt' && req.method === 'POST') {
+        let body = {};
+        try {
+          body = await readJsonBody(req);
+        } catch {
+          // optional body
+        }
+        const requestId = typeof body.requestId === 'string' ? body.requestId : `req_${crypto.randomUUID().slice(0, 8)}`;
+        const delivered = relayToAgentClients({
+          type: 'interrupt',
+          requestId,
+          resetState: Boolean(body.resetState),
+        });
+        sendJson(res, 200, { ok: true, requestId, delivered });
+        return;
+      }
+
+      sendJson(res, 404, { ok: false, error: 'Not Found' });
+      return;
+    }
+
+    handleStatic(req, res, urlPath);
+  }
+
+  async function start() {
+    httpServer = http.createServer((req, res) => {
+      void handleRequest(req, res);
+    });
+    wss = new WebSocketServer({ noServer: true });
+
+    httpServer.on('upgrade', (req, socket, head) => {
+      const reqUrl = new URL(req.url || '/', 'http://127.0.0.1');
+      if (reqUrl.pathname !== '/ws/agent-driver' || !isAuthorizedLoopback(req)) {
+        socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+        socket.destroy();
+        return;
+      }
+      wss.handleUpgrade(req, socket, head, (ws) => {
+        const id = `pet_${crypto.randomUUID().slice(0, 8)}`;
+        const role = reqUrl.searchParams.get('role') === 'studio' ? 'studio' : 'pet';
+        const entry = { id, role, ws, capabilities: null };
+        wsClients.set(id, entry);
+        ws.on('message', (raw) => {
+          try {
+            const msg = JSON.parse(raw.toString('utf8'));
+            if (msg && (msg.type === 'hello' || msg.type === 'capabilities')) {
+              entry.capabilities = msg.capabilities || null;
+            }
+          } catch {
+            // ignore
+          }
+        });
+        ws.on('close', () => wsClients.delete(id));
+        ws.on('error', () => wsClients.delete(id));
+      });
+    });
+
+    try {
+      activePort = await listenLoopback(httpServer, preferredPort);
+    } catch (err) {
+      if (preferredPort !== 0 && err && err.code === 'EADDRINUSE') {
+        activePort = await listenLoopback(httpServer, 0);
+      } else {
+        throw err;
+      }
+    }
+
+    return {
+      port: activePort,
+      origin: `http://127.0.0.1:${activePort}`,
+    };
+  }
+
+  async function stop() {
+    for (const entry of wsClients.values()) {
+      try {
+        entry.ws.close();
+      } catch {
+        // ignore
+      }
+    }
+    wsClients.clear();
+    if (wss) {
+      await new Promise((resolve) => wss.close(() => resolve()));
+      wss = null;
+    }
+    if (httpServer) {
+      await new Promise((resolve) => httpServer.close(() => resolve()));
+      httpServer = null;
+    }
+    activePort = 0;
+  }
+
+  return {
+    start,
+    stop,
+    getPort: () => activePort,
+    relayToAgentClients,
+  };
+}
+
+module.exports = {
+  createLocalServer,
+  isAuthorizedLoopback,
+};
