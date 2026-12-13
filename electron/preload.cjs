@@ -77,6 +77,12 @@ contextBridge.exposeInMainWorld('companionAPI', {
   getServerInfo() {
     return ipcRenderer.invoke('companion:get-server-info');
   },
+  getAgentState() {
+    return ipcRenderer.invoke('companion:get-agent-state');
+  },
+  openIntegrationsFolder() {
+    return ipcRenderer.invoke('companion:open-integrations-folder');
+  },
   getSettings() {
     return ipcRenderer.invoke('companion:get-settings');
   },
@@ -103,5 +109,8 @@ contextBridge.exposeInMainWorld('companionAPI', {
   },
   onSettingsChanged(cb) {
     return subscribe('companion:settings-changed', cb);
+  },
+  onAgentStateChanged(cb) {
+    return subscribe('companion:agent-state-changed', cb);
   },
 });

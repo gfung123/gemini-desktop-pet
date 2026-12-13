@@ -68,7 +68,7 @@ export function classifyPetZone(
   const rigY = (0.5 - rigNormY * 0.5) * rig.canvasHeight;
 
   const eyeY = (rig.eyeLCenter[1] + rig.eyeRCenter[1]) * 0.5;
-  const headTopBandY = eyeY - 12;
+  const headTopBandY = eyeY - 8;
   const faceBottomY = rig.neckPivot[1] + 18;
   const headCenterX = (rig.eyeLCenter[0] + rig.eyeRCenter[0]) * 0.5;
   const eyeSpan = Math.max(40, Math.abs(rig.eyeLCenter[0] - rig.eyeRCenter[0]));
@@ -82,17 +82,23 @@ export function classifyPetZone(
   return 'body';
 }
 
+export type PetGestureMode = 'idle' | 'pending' | 'dragging' | 'headpat';
+
 export interface PetGestureController {
   onDown(x: number, y: number, zone: PetHitZone, nowMs: number): PetGestureAction;
   onMove(x: number, y: number, nowMs: number): PetGestureAction;
   onUp(nowMs: number): PetGestureAction;
+  getMode(): PetGestureMode;
+  isActive(): boolean;
   reset(): void;
 }
 
 const DRAG_THRESHOLD_PX = 6;
-const HEAD_DOWN_DRAG_PX = 14;
-const HEADPAT_TRAVEL_PX = 28;
-const HEADPAT_MAX_VERTICAL_DRIFT_PX = 32;
+const HEAD_DOWN_DRAG_PX = 20;
+const HEAD_VERTICAL_DRAG_PX = 52;
+const HEADPAT_STEP_PX = 3;
+const HEADPAT_TRAVEL_PX = 20;
+const HEADPAT_MAX_VERTICAL_DRIFT_PX = 52;
 const TAP_MAX_DURATION_MS = 280;
 const DOUBLE_TAP_WINDOW_MS = 320;
 
@@ -111,11 +117,12 @@ export function shouldSubmitChatEnter(ev: ChatKeyEventLike): boolean {
 }
 
 export function createPetGestureController(): PetGestureController {
-  let mode: 'idle' | 'pending' | 'dragging' | 'headpat' = 'idle';
+  let mode: PetGestureMode = 'idle';
   let zone: PetHitZone = 'body';
   let downX = 0;
   let downY = 0;
   let lastX = 0;
+  let anchorX = 0;
   let downTime = 0;
   let horizTravel = 0;
   let maxDist = 0;
@@ -131,6 +138,7 @@ export function createPetGestureController(): PetGestureController {
       downX = x;
       downY = y;
       lastX = x;
+      anchorX = x;
       downTime = nowMs;
       horizTravel = 0;
       maxDist = 0;
@@ -154,23 +162,27 @@ export function createPetGestureController(): PetGestureController {
       lastX = x;
 
       if (mode === 'headpat') {
-        const intensity = Math.min(1, Math.abs(stepDx) / 16);
+        const intensity = Math.min(1, Math.max(0.15, Math.abs(stepDx) / 14));
         return { type: 'headpat', intensity, dx: stepDx };
       }
 
       // Pending state
       if (zone === 'head') {
-        if (Math.abs(stepDx) >= 2) {
-          horizTravel += Math.abs(stepDx);
-          const dir: -1 | 1 = stepDx > 0 ? 1 : -1;
+        // Accumulate from anchorX so high-polling-rate 1px/event movements are never discarded
+        const anchorDx = x - anchorX;
+        if (Math.abs(anchorDx) >= HEADPAT_STEP_PX) {
+          horizTravel += Math.abs(anchorDx);
+          const dir: -1 | 1 = anchorDx > 0 ? 1 : -1;
           if (lastDir !== 0 && dir !== lastDir) {
             reversals += 1;
           }
           lastDir = dir;
+          anchorX = x;
         }
 
+        const absDx = Math.abs(totalDx);
         const absDy = Math.abs(totalDy);
-        // Horizontal rubbing in head zone -> headpat (never promotes to window drag)
+        // Horizontal back-and-forth rubbing in head zone -> headpat (never promotes to window drag)
         if (
           horizTravel >= HEADPAT_TRAVEL_PX &&
           reversals >= 1 &&
@@ -179,19 +191,22 @@ export function createPetGestureController(): PetGestureController {
           mode = 'headpat';
           return {
             type: 'headpat',
-            intensity: Math.min(1, Math.abs(stepDx) / 14),
+            intensity: Math.min(1, Math.max(0.25, Math.abs(stepDx) / 12)),
             dx: stepDx,
           };
         }
 
-        // Straight downward pull or excessive vertical drift / long straight horizontal pull -> window drag
+        // Only intentional downward or strongly vertical pull promotes head press to window drag
         const straightDownDrag =
-          totalDy >= HEAD_DOWN_DRAG_PX && reversals === 0 && Math.abs(totalDx) < 16;
-        if (
-          straightDownDrag ||
-          absDy >= HEADPAT_MAX_VERTICAL_DRIFT_PX ||
-          (reversals === 0 && Math.abs(totalDx) >= 48)
-        ) {
+          totalDy >= HEAD_DOWN_DRAG_PX &&
+          reversals === 0 &&
+          absDx < 14 &&
+          totalDy >= absDx * 1.5;
+        const strongVerticalDrag =
+          absDy >= HEAD_VERTICAL_DRAG_PX &&
+          reversals === 0 &&
+          absDy >= absDx * 0.9;
+        if (straightDownDrag || strongVerticalDrag) {
           mode = 'dragging';
           return { type: 'start-drag' };
         }
@@ -232,12 +247,21 @@ export function createPetGestureController(): PetGestureController {
       return { type: 'none' };
     },
 
+    getMode() {
+      return mode;
+    },
+
+    isActive() {
+      return mode !== 'idle';
+    },
+
     reset() {
       mode = 'idle';
       horizTravel = 0;
       maxDist = 0;
       lastDir = 0;
       reversals = 0;
+      anchorX = 0;
     },
   };
 }

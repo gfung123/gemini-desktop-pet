@@ -1,0 +1,67 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"<INTEGRATIONS_DIR>/gemini-pet-sync.mjs\" --hook claude"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"<INTEGRATIONS_DIR>/gemini-pet-sync.mjs\" --hook claude"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"<INTEGRATIONS_DIR>/gemini-pet-sync.mjs\" --hook claude"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"<INTEGRATIONS_DIR>/gemini-pet-sync.mjs\" --hook claude"
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"<INTEGRATIONS_DIR>/gemini-pet-sync.mjs\" --hook claude"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"<INTEGRATIONS_DIR>/gemini-pet-sync.mjs\" --hook claude"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,6 +1,6 @@
 {
   "name": "gemini-desktop-pet",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Standalone Windows Live2D Desktop Pet for Gemini with Firefox-cookie Gemini chat",
   "author": "gfung123",

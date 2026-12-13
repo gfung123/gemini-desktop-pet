@@ -32,6 +32,8 @@ asarUnpack:
 extraResources:
   - from: sidecar/dist/gemini-sidecar
     to: sidecar
+  - from: integrations
+    to: integrations
 win:
   icon: build/icon.ico
   signExecutable: false

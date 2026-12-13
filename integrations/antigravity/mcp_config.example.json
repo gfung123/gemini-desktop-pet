@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "gemini-pet": {
+      "command": "node",
+      "args": ["<INTEGRATIONS_DIR>/gemini-pet-mcp.mjs"],
+      "env": {
+        "GEMINI_PET_URL": "http://127.0.0.1:18995",
+        "GEMINI_PET_SOURCE": "Antigravity"
+      }
+    }
+  }
+}

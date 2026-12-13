@@ -1,0 +1,61 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"<INTEGRATIONS_DIR>/gemini-pet-sync.mjs\" --hook codex",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"<INTEGRATIONS_DIR>/gemini-pet-sync.mjs\" --hook codex",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"<INTEGRATIONS_DIR>/gemini-pet-sync.mjs\" --hook codex",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"<INTEGRATIONS_DIR>/gemini-pet-sync.mjs\" --hook codex",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"<INTEGRATIONS_DIR>/gemini-pet-sync.mjs\" --hook codex",
+            "async": true
+          }
+        ]
+      }
+    ]
+  }
+}

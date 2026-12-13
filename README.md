@@ -10,7 +10,7 @@ https://github.com/user-attachments/assets/b71de59b-fc11-4049-9d88-16c4e4dd1d84
 
 前往 **[GitHub Releases（最新版本）](https://github.com/gfung123/gemini-desktop-pet/releases/latest)** 下載：
 
-1. 下載並執行 **`Gemini-Pet-Setup-1.0.0.exe`** 安裝（或下載免安裝版 **`Gemini-Pet-1.0.0-win.zip`**，解壓後直接執行 `Gemini Pet.exe`）。
+1. 下載並執行 **`Gemini-Pet-Setup-1.1.0.exe`** 安裝（或下載免安裝版 **`Gemini-Pet-1.1.0-win.zip`**，解壓後直接執行 `Gemini Pet.exe`）。
    - > **Windows SmartScreen 提示**：因未購買付費程式碼簽章憑證，首次執行若跳出「Windows 已保護您的電腦」，請點選「**其他資訊 → 仍要執行**」。
 2. 雙擊桌面上的 **Gemini**（或點角色右側紫色按鈕）即可展開對話視窗。
 3. 確認電腦上的 **Firefox 瀏覽器**已登入 <https://gemini.google.com>（若未登入，對話視窗會顯示引導卡片，登入後點「**重新偵測**」即可免費開始聊天）。
@@ -22,7 +22,7 @@ https://github.com/user-attachments/assets/b71de59b-fc11-4049-9d88-16c4e4dd1d84
 
 | 操作 | 效果 |
 | :--- | :--- |
-| **頭頂／貓耳按住左右來回滑動** | 觸發連續**摸頭模式**（瞇眼微笑、臉紅、貓耳發光、飄愛心與撒嬌氣泡，不會誤拖動視窗） |
+| **頭頂／貓耳按住左右來回滑動** | 觸發連續**摸頭模式**（瞇眼微笑、臉紅、貓耳發光、飄愛心與撒嬌氣泡；橫掃貓耳縫隙或大幅左右滑動也不會誤拖動視窗） |
 | **單擊頭頂 / 臉頰 / 身體** | 觸發不同分區的表情、物理彈跳與語氣氣泡 |
 | **雙擊角色**（或點右側紫色對話鈕） | 開啟／收合跟隨式 **Gemini 對話與設定視窗** |
 | **拖曳身體或向下拖曳** | 自由移動桌寵位置（對話視窗會自動跟著停靠並避開螢幕邊界） |
@@ -32,23 +32,30 @@ https://github.com/user-attachments/assets/b71de59b-fc11-4049-9d88-16c4e4dd1d84
 
 ---
 
-## 外部 AI Agent 狀態連動（選用）
+## 外部 AI Agent 狀態連動（懶人包）
 
-Gemini Pet 啟動後會在本機 `127.0.0.1:18995`（若被佔用則自動改用空閒埠，可在設定頁一鍵複製）提供本機狀態介面，方便讓 OpenCode / Claude Code / 自訂腳本同步 AI 工作狀態：
+Gemini Pet 內建零依賴同步工具包（`integrations/`），原生支援 **OpenCode、Claude Code、OpenAI Codex、Google Antigravity** 以及自訂腳本。AI 思考、執行工具、報錯或完成任務時會自動同步表情、姿勢微動、來源標籤與氣泡，並支援逾時自動恢復 `idle`（預設 90 秒）。
 
-**PowerShell：**
+### 最快上手方式（2 步驟）
+1. 雙擊桌寵開啟視窗 → 點右上角齒輪「**設定**」→ 找到「**外部 AI Agent 狀態連動**」，可先按「思考／工作／報錯」按鈕即時測試，並切換你的軟體分頁直接**一鍵複製安裝指令**或開啟內建整合包資料夾。
+2. 或在 PowerShell 執行內建一鍵安裝器（僅合併新增項目並自動備份原檔，支援 `--dry-run` 與 `--uninstall`）：
+
 ```powershell
-Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:18995/api/agent/state' -ContentType 'application/json' -Body '{"state":"working","expression":"focused","bubbleText":"正在編譯專案…"}'
+# 安裝全部四套，或指定 opencode / claude / codex / antigravity
+node "integrations\install-agent-sync.mjs" --target all
 ```
 
-**Bash / curl：**
-```bash
-curl -X POST http://127.0.0.1:18995/api/agent/state \
-  -H "Content-Type: application/json" \
-  -d '{"state":"working","expression":"focused","bubbleText":"正在編譯專案…"}'
+### 手動 HTTP / CLI 呼叫
+```powershell
+# PowerShell
+Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:18995/api/agent/state' -ContentType 'application/json' -Body '{"source":"MyAgent","state":"working","expression":"focused","bubbleText":"正在編譯專案…"}'
+
+# 內建 CLI
+node "integrations\gemini-pet-sync.mjs" --source "Codex" --state working --text "正在執行測試…"
 ```
 
-支援的 `state`：`idle`、`listening`、`thinking`、`speaking`、`working`、`error`。
+支援的 `state`：`idle`、`listening`、`thinking`、`speaking`、`working`、`error`。  
+各軟體詳細設定步驟、Hooks／MCP 掛載方式與排錯請見 **[外部 AI Agent 狀態連動完整指南 (`docs/AGENT_SYNC_GUIDE.md`)](./docs/AGENT_SYNC_GUIDE.md)**。
 
 ---
 
@@ -62,8 +69,8 @@ npm run dist:win
 ```
 
 打包產物位於 `release/`：
-- `Gemini-Pet-Setup-1.0.0.exe`（Windows 安裝檔）
-- `Gemini-Pet-1.0.0-win.zip`（免安裝便攜版）
+- `Gemini-Pet-Setup-1.1.0.exe`（Windows 安裝檔）
+- `Gemini-Pet-1.1.0-win.zip`（免安裝便攜版）
 
 ---
 

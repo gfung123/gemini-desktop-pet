@@ -71,6 +71,14 @@ const runtimeState = {
   chatOpen: false,
   clickThroughLocked: false,
   settings: null,
+  agentState: {
+    state: 'idle',
+    expression: 'default',
+    source: null,
+    bubbleText: '',
+    updatedAt: null,
+    ttlSec: 0,
+  },
   sidecarStatus: {
     status: 'starting',
     ready: false,
@@ -197,6 +205,10 @@ function emitPetEvent(ev) {
   if (ev && ev.type === 'chat:status' && ev.status) {
     runtimeState.sidecarStatus = ev.status;
     sendToChat('companion:status-changed', ev.status);
+  }
+  if (ev && ev.type === 'agent:state' && ev.agent) {
+    runtimeState.agentState = ev.agent;
+    sendToChat('companion:agent-state-changed', ev.agent);
   }
 }
 
@@ -447,6 +459,10 @@ function startCursorPolling() {
       local: { x: localX, y: localY, insideBounds },
       ctrlPressed,
       ctrlPollingAvailable: platformInput.hasControlPolling,
+      leftMousePressed: platformInput.hasLeftMousePolling
+        ? platformInput.isLeftMousePressed()
+        : undefined,
+      leftMousePollingAvailable: platformInput.hasLeftMousePolling,
     });
   }, 33);
 }
@@ -573,6 +589,13 @@ function setupTray() {
   });
 }
 
+function resolveIntegrationsDir() {
+  if (app.isPackaged) {
+    return path.join(process.resourcesPath, 'integrations');
+  }
+  return path.resolve(__dirname, '..', 'integrations');
+}
+
 function resolveSidecarSpec() {
   if (app.isPackaged) {
     return {
@@ -661,7 +684,20 @@ function setupIpc() {
   ipcMain.on('pet:close', () => gracefulQuit());
   ipcMain.on('chat:close', () => setChatVisible(false));
 
-  ipcMain.handle('companion:get-server-info', () => serverInfo);
+  ipcMain.handle('companion:get-server-info', () => ({
+    ...serverInfo,
+    integrationsDir: resolveIntegrationsDir(),
+    isPackaged: app.isPackaged,
+  }));
+  ipcMain.handle('companion:get-agent-state', () =>
+    localServer ? localServer.getAgentState() : runtimeState.agentState
+  );
+  ipcMain.handle('companion:open-integrations-folder', async () => {
+    const dir = resolveIntegrationsDir();
+    if (!fs.existsSync(dir)) return false;
+    const errMsg = await shell.openPath(dir);
+    return !errMsg;
+  });
   ipcMain.handle('companion:get-settings', () => runtimeState.settings || settingsStore.load());
   ipcMain.handle('companion:update-settings', (_event, patch) => updateSettings(patch));
   ipcMain.handle('companion:get-chat-status', async () => {

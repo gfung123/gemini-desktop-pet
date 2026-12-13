@@ -25,13 +25,30 @@ export interface ChatSendResult {
   };
 }
 
+export interface AgentSyncSnapshot {
+  state: 'idle' | 'listening' | 'thinking' | 'speaking' | 'working' | 'error';
+  expression: string;
+  source: string | null;
+  bubbleText: string;
+  updatedAt: number | null;
+  ttlSec?: number;
+}
+
+export interface ServerInfo {
+  port: number;
+  origin: string;
+  integrationsDir?: string;
+  isPackaged?: boolean;
+}
+
 export type CompanionPetEvent =
   | { type: 'chat:thinking'; message?: string }
   | { type: 'chat:reply'; reply: string; emotion: EmotionId; sessionTurns?: number }
   | { type: 'chat:auth-required'; detail?: string }
   | { type: 'chat:error'; detail?: string }
   | { type: 'chat:status'; status: SidecarStatus }
-  | { type: 'agent:bubble'; text: string; state?: string; expression?: string }
+  | { type: 'agent:bubble'; text: string; state?: string; expression?: string; source?: string | null; durationMs?: number }
+  | { type: 'agent:state'; agent: AgentSyncSnapshot }
   | { type: 'settings:changed'; settings: PetUserSettings };
 
 export type StandalonePetMainAction =
@@ -63,7 +80,9 @@ export interface StandalonePetAPI {
 
 export interface CompanionWindowAPI {
   closeChat: () => void;
-  getServerInfo: () => Promise<{ port: number; origin: string }>;
+  getServerInfo: () => Promise<ServerInfo>;
+  getAgentState: () => Promise<AgentSyncSnapshot>;
+  openIntegrationsFolder: () => Promise<boolean>;
   getSettings: () => Promise<PetUserSettings>;
   updateSettings: (patch: Partial<PetUserSettings>) => Promise<PetUserSettings>;
   getChatStatus: () => Promise<SidecarStatus>;
@@ -73,6 +92,7 @@ export interface CompanionWindowAPI {
   openExternalUrl: (url: string) => Promise<boolean>;
   onStatusChanged: (cb: (status: SidecarStatus) => void) => () => void;
   onSettingsChanged: (cb: (settings: PetUserSettings) => void) => () => void;
+  onAgentStateChanged: (cb: (agent: AgentSyncSnapshot) => void) => () => void;
 }
 
 declare global {

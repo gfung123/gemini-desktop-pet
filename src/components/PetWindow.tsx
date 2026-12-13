@@ -10,7 +10,7 @@ import {
   type RenderOptions,
 } from '../types/live2d';
 import { shouldSuppressPetContextMenu } from '../types/petBridge';
-import type { CompanionPetEvent, StandalonePetMainAction } from '../types/companionApi';
+import type { AgentSyncSnapshot, CompanionPetEvent, StandalonePetMainAction } from '../types/companionApi';
 import { GEMINI_PACK } from '../characters/geminiPack';
 import { parseRigManifest } from '../characters/parseRig';
 import type { ParsedRigManifest } from '../characters/types';
@@ -53,6 +53,15 @@ const PET_RENDER_OPTIONS: RenderOptions = {
   zoom: 1.06,
   panX: 0,
   panY: -0.04,
+};
+
+const AGENT_STATE_BADGE: Record<AgentSyncSnapshot['state'], string> = {
+  idle: '',
+  listening: '聆聽中',
+  thinking: '思考中',
+  speaking: '回覆中',
+  working: '執行任務中',
+  error: '發生錯誤',
 };
 
 const VISEME_TARGETS: Record<Viseme, { open: number; form: number; funnel: number; pucker: number }> = {
@@ -109,7 +118,10 @@ export function PetWindow() {
   const [clickThroughLocked, setClickThroughLocked] = useState(false);
   const [ctrlUnlockReady, setCtrlUnlockReady] = useState(false);
   const [bubbleText, setBubbleText] = useState<string | null>(null);
+  const [bubbleSource, setBubbleSource] = useState<string | null>(null);
   const [toastText, setToastText] = useState<string | null>(null);
+  const [agentStatus, setAgentStatus] = useState<AgentSyncSnapshot | null>(null);
+  const [hoverZone, setHoverZone] = useState<PetHitZone>('body');
   const [particles, setParticles] = useState<FloatingParticle[]>([]);
 
   const settingsRef = useRef<PetUserSettings>({ ...DEFAULT_PET_SETTINGS });
@@ -118,8 +130,12 @@ export function PetWindow() {
   const ctrlUnlockReadyRef = useRef(false);
   const ctrlPressedRef = useRef(false);
   const hasNativeCtrlPollingRef = useRef(false);
+  const hasLeftMousePollingRef = useRef(false);
+  const leftMousePressedRef = useRef(false);
   const isDraggingRef = useRef(false);
   const isResizingRef = useRef(false);
+  const gestureDownAtRef = useRef(0);
+  const lastPointerMoveAtRef = useRef(0);
   const lastPassthroughRef = useRef<boolean | null>(null);
   const lastPassthroughCtrlArmedRef = useRef(false);
   const hoverHideTimerRef = useRef<number | null>(null);
@@ -164,17 +180,31 @@ export function PetWindow() {
   clickThroughLockedRef.current = clickThroughLocked;
   ctrlUnlockReadyRef.current = ctrlUnlockReady;
 
-  const showBubble = useCallback((text: string, durationMs?: number) => {
+  const clearBubble = useCallback(() => {
+    if (bubbleTimerRef.current !== null) {
+      window.clearTimeout(bubbleTimerRef.current);
+      bubbleTimerRef.current = null;
+    }
+    setBubbleText(null);
+    setBubbleSource(null);
+  }, []);
+
+  const showBubble = useCallback((text: string, durationMs?: number, source?: string | null) => {
     const clean = text.trim();
-    if (!clean) return;
+    if (!clean) {
+      clearBubble();
+      return;
+    }
     const ms = durationMs ?? Math.max(3200, Math.min(9000, clean.length * 140 + 2200));
     setBubbleText(clean);
+    setBubbleSource(source ? source.trim() : null);
     if (bubbleTimerRef.current !== null) window.clearTimeout(bubbleTimerRef.current);
     bubbleTimerRef.current = window.setTimeout(() => {
       setBubbleText(null);
+      setBubbleSource(null);
       bubbleTimerRef.current = null;
     }, ms);
-  }, []);
+  }, [clearBubble]);
 
   const showToast = useCallback((text: string) => {
     setToastText(text);
@@ -349,7 +379,12 @@ export function PetWindow() {
 
   const evaluatePointerAt = useCallback(
     (x: number, y: number, insideBounds: boolean, ctrlPressed: boolean) => {
-      if (isDraggingRef.current || isResizingRef.current || headpatActiveRef.current) {
+      if (
+        isDraggingRef.current ||
+        isResizingRef.current ||
+        headpatActiveRef.current ||
+        gestureRef.current.isActive()
+      ) {
         cancelHoverHide();
         setPassthrough(false);
         return;
@@ -391,6 +426,19 @@ export function PetWindow() {
       if (overCharacter) {
         cancelHoverHide();
         if (!hoveredRef.current) setHovered(true);
+        const canvas = canvasRef.current;
+        const rig = rigRef.current;
+        if (canvas && rig && !overResize && !overActions) {
+          const z = classifyPetZone(
+            x,
+            y,
+            canvas.getBoundingClientRect(),
+            rig,
+            PET_RENDER_OPTIONS.zoom,
+            PET_RENDER_OPTIONS.panY
+          );
+          setHoverZone((prev) => (prev === z ? prev : z));
+        }
         setPassthrough(false);
       } else {
         setPassthrough(true);
@@ -418,6 +466,71 @@ export function PetWindow() {
     return () => window.removeEventListener('blur', cancelActiveGestures);
   }, [cancelActiveGestures]);
 
+  const applyGestureMove = useCallback(
+    (x: number, y: number, now: number) => {
+      const action = gestureRef.current.onMove(x, y, now);
+      if (action.type === 'start-drag') {
+        isDraggingRef.current = true;
+        window.standalonePetAPI?.startDrag();
+        return true;
+      }
+      if (action.type === 'drag-move') {
+        window.standalonePetAPI?.dragMove();
+        return true;
+      }
+      if (action.type === 'headpat') {
+        headpatActiveRef.current = true;
+        headpatSwayRef.current = Math.max(-1, Math.min(1, action.dx / 12));
+        externalForceRef.current.impulseX = Math.max(-1.2, Math.min(1.2, action.dx * 0.045));
+        if (now - lastHeadpatParticleAtRef.current > 220) {
+          lastHeadpatParticleAtRef.current = now;
+          const clampedX = Math.max(24, Math.min((canvasRef.current?.clientWidth ?? 340) - 24, x));
+          const clampedY = Math.max(20, Math.min((canvasRef.current?.clientHeight ?? 460) - 24, y - 10));
+          spawnParticle(clampedX, clampedY, 'heart');
+        }
+        if (now - lastHeadpatLineAtRef.current > 2400) {
+          lastHeadpatLineAtRef.current = now;
+          const rx = getZoneReaction('head', 'headpat', reactionCounterRef.current++);
+          triggerExpression(rx.expressionId, 2800);
+          showBubble(rx.line, 2600);
+        }
+        return true;
+      }
+      return gestureRef.current.isActive();
+    },
+    [showBubble, spawnParticle, triggerExpression]
+  );
+
+  const finalizeGestureUp = useCallback(
+    (clientX: number, clientY: number) => {
+      const action = gestureRef.current.onUp(performance.now());
+      if (action.type === 'end-drag') {
+        isDraggingRef.current = false;
+        window.standalonePetAPI?.endDrag();
+        return;
+      }
+      if (action.type === 'headpat-end') {
+        headpatActiveRef.current = false;
+        triggerExpression('happy', 1800);
+        return;
+      }
+      if (action.type === 'double-tap') {
+        window.standalonePetAPI?.toggleChat();
+        spawnParticle(clientX, clientY - 12, 'sparkle');
+        return;
+      }
+      if (action.type === 'tap') {
+        const rx = getZoneReaction(action.zone, 'tap', reactionCounterRef.current++);
+        triggerExpression(rx.expressionId, 2800);
+        externalForceRef.current.impulseX = rx.impulseX;
+        externalForceRef.current.impulseY = rx.impulseY;
+        spawnParticle(clientX, clientY - 10, rx.particle);
+        showBubble(rx.line, 2800);
+      }
+    },
+    [showBubble, spawnParticle, triggerExpression]
+  );
+
   // Electron IPC listeners (cursor tick, main actions, chat/agent pet events)
   useEffect(() => {
     const api = window.standalonePetAPI;
@@ -432,6 +545,23 @@ export function PetWindow() {
       } else if (!tick.local.insideBounds) {
         ctrlPressedRef.current = false;
       }
+
+      const leftAvail = Boolean(tick.leftMousePollingAvailable);
+      hasLeftMousePollingRef.current = leftAvail;
+      if (leftAvail) {
+        leftMousePressedRef.current = Boolean(tick.leftMousePressed);
+      }
+
+      // Keep headpat/pending gesture responsive even if cursor briefly crosses transparent ear gaps or window edges
+      if (gestureRef.current.isActive() && leftAvail) {
+        const now = performance.now();
+        if (!tick.leftMousePressed && now - gestureDownAtRef.current > 80) {
+          finalizeGestureUp(tick.local.x, tick.local.y);
+        } else if (tick.leftMousePressed && now - lastPointerMoveAtRef.current > 40) {
+          applyGestureMove(tick.local.x, tick.local.y, now);
+        }
+      }
+
       evaluatePointerAt(
         tick.local.x,
         tick.local.y,
@@ -472,9 +602,20 @@ export function PetWindow() {
         chatThinkingRef.current = false;
         triggerExpression('sleepy', 3000);
         showBubble('剛剛訊號有點飄，再跟我說一次好嗎？', 3600);
+      } else if (ev.type === 'agent:state') {
+        setAgentStatus(ev.agent);
+        if (ev.agent.state === 'idle') {
+          triggerExpression('default', 1200);
+        } else if (ev.agent.expression) {
+          triggerExpression(ev.agent.expression, 6000);
+        }
       } else if (ev.type === 'agent:bubble') {
-        if (ev.expression) triggerExpression(ev.expression, 4500);
-        showBubble(ev.text, 5000);
+        if (!ev.text) {
+          clearBubble();
+        } else {
+          if (ev.expression) triggerExpression(ev.expression, ev.durationMs || 5000);
+          showBubble(ev.text, ev.durationMs || 5000, ev.source ?? null);
+        }
       }
     });
 
@@ -483,7 +624,16 @@ export function PetWindow() {
       offAction();
       offEvent();
     };
-  }, [evaluatePointerAt, showBubble, showToast, triggerExpression, triggerSpeechAndLipSync]);
+  }, [
+    applyGestureMove,
+    clearBubble,
+    evaluatePointerAt,
+    finalizeGestureUp,
+    showBubble,
+    showToast,
+    triggerExpression,
+    triggerSpeechAndLipSync,
+  ]);
 
   // Main 60 FPS Live2D render loop
   useEffect(() => {
@@ -587,8 +737,8 @@ export function PetWindow() {
         }
       }
 
-      // 6. External Coding Agent driver
-      if (agentDriverRef.current?.sample(working, dt)) {
+      // 6. External Coding Agent driver (yield eyes/head sway while actively being headpatted)
+      if (!headpatActiveRef.current && agentDriverRef.current?.sample(working, dt)) {
         if (agentDriverRef.current.isControllingEyes()) {
           allowAutoBlink = false;
         }
@@ -646,8 +796,17 @@ export function PetWindow() {
           )
         : 'body';
 
-    e.currentTarget.setPointerCapture(e.pointerId);
-    gestureRef.current.onDown(e.clientX, e.clientY, zone, performance.now());
+    const now = performance.now();
+    gestureDownAtRef.current = now;
+    lastPointerMoveAtRef.current = now;
+    cancelHoverHide();
+    setPassthrough(false);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Some non-focusable transparent windows reject pointer capture
+    }
+    gestureRef.current.onDown(e.clientX, e.clientY, zone, now);
   };
 
   const handleStagePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -657,31 +816,9 @@ export function PetWindow() {
     }
 
     const now = performance.now();
-    if (e.buttons & 1) {
-      const action = gestureRef.current.onMove(e.clientX, e.clientY, now);
-      if (action.type === 'start-drag') {
-        isDraggingRef.current = true;
-        window.standalonePetAPI?.startDrag();
-        return;
-      }
-      if (action.type === 'drag-move') {
-        window.standalonePetAPI?.dragMove();
-        return;
-      }
-      if (action.type === 'headpat') {
-        headpatActiveRef.current = true;
-        headpatSwayRef.current = Math.max(-1, Math.min(1, action.dx / 12));
-        externalForceRef.current.impulseX = Math.max(-1.2, Math.min(1.2, action.dx * 0.045));
-        if (now - lastHeadpatParticleAtRef.current > 240) {
-          lastHeadpatParticleAtRef.current = now;
-          spawnParticle(e.clientX, e.clientY - 10, 'heart');
-        }
-        if (now - lastHeadpatLineAtRef.current > 2600) {
-          lastHeadpatLineAtRef.current = now;
-          const rx = getZoneReaction('head', 'headpat', reactionCounterRef.current++);
-          triggerExpression(rx.expressionId, 2800);
-          showBubble(rx.line, 2600);
-        }
+    if ((e.buttons & 1) || (gestureRef.current.isActive() && leftMousePressedRef.current)) {
+      lastPointerMoveAtRef.current = now;
+      if (applyGestureMove(e.clientX, e.clientY, now)) {
         return;
       }
     }
@@ -696,7 +833,6 @@ export function PetWindow() {
   };
 
   const handleStagePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    const action = gestureRef.current.onUp(performance.now());
     try {
       if (e.currentTarget.hasPointerCapture(e.pointerId)) {
         e.currentTarget.releasePointerCapture(e.pointerId);
@@ -704,30 +840,16 @@ export function PetWindow() {
     } catch {
       // ignore
     }
+    finalizeGestureUp(e.clientX, e.clientY);
+  };
 
-    if (action.type === 'end-drag') {
-      isDraggingRef.current = false;
-      window.standalonePetAPI?.endDrag();
+  const handleStageLostPointerCapture = () => {
+    // If native mouse polling confirms left button is still held (e.g. fast headpat across ear gap),
+    // keep the gesture alive and let cursor polling finish it on release.
+    if (hasLeftMousePollingRef.current && leftMousePressedRef.current && gestureRef.current.isActive()) {
       return;
     }
-    if (action.type === 'headpat-end') {
-      headpatActiveRef.current = false;
-      triggerExpression('happy', 1800);
-      return;
-    }
-    if (action.type === 'double-tap') {
-      window.standalonePetAPI?.toggleChat();
-      spawnParticle(e.clientX, e.clientY - 12, 'sparkle');
-      return;
-    }
-    if (action.type === 'tap') {
-      const rx = getZoneReaction(action.zone, 'tap', reactionCounterRef.current++);
-      triggerExpression(rx.expressionId, 2800);
-      externalForceRef.current.impulseX = rx.impulseX;
-      externalForceRef.current.impulseY = rx.impulseY;
-      spawnParticle(e.clientX, e.clientY - 10, rx.particle);
-      showBubble(rx.line, 2800);
-    }
+    cancelActiveGestures();
   };
 
   const handleStageContextMenu = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -779,7 +901,11 @@ export function PetWindow() {
   };
 
   const showControls = hovered && !clickThroughLocked && !loading;
-  const badgeText = ctrlUnlockReady ? 'Ctrl + 左鍵 解鎖穿透' : toastText;
+  const agentBadgeText =
+    agentStatus && agentStatus.state !== 'idle'
+      ? `${agentStatus.source ? `${agentStatus.source} · ` : ''}${AGENT_STATE_BADGE[agentStatus.state] || agentStatus.state}`
+      : null;
+  const badgeText = ctrlUnlockReady ? 'Ctrl + 左鍵 解鎖穿透' : toastText || agentBadgeText;
 
   return (
     <div
@@ -788,13 +914,15 @@ export function PetWindow() {
           ? 'cursor-pointer'
           : clickThroughLocked
             ? 'cursor-default'
-            : 'cursor-grab active:cursor-grabbing'
+            : hoverZone === 'head'
+              ? 'cursor-pointer'
+              : 'cursor-grab active:cursor-grabbing'
       }`}
       onPointerDown={handleStagePointerDown}
       onPointerMove={handleStagePointerMove}
       onPointerUp={handleStagePointerUp}
       onPointerCancel={cancelActiveGestures}
-      onLostPointerCapture={cancelActiveGestures}
+      onLostPointerCapture={handleStageLostPointerCapture}
       onContextMenu={handleStageContextMenu}
       onWheel={handleStageWheel}
     >
@@ -822,7 +950,12 @@ export function PetWindow() {
             border: '1px solid rgba(167, 139, 250, 0.35)',
           }}
         >
-          {bubbleText}
+          {bubbleSource && (
+            <span className="inline-block mr-1.5 px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-violet-500/30 text-violet-200 align-middle">
+              {bubbleSource}
+            </span>
+          )}
+          <span className="align-middle">{bubbleText}</span>
         </div>
       )}
 

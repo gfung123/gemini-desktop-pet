@@ -1,0 +1,21 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  // 方式 A（推薦）：自動生命週期同步外掛（相容 OpenCode V2 與 V1）
+  "plugins": [
+    "<INTEGRATIONS_DIR>/opencode/gemini-pet-sync.js"
+  ],
+  // 方式 B（選用）：掛載 MCP 工具讓 AI 主動切換桌寵表情與氣泡
+  "mcp": {
+    "servers": {
+      "gemini-pet": {
+        "type": "local",
+        "protocol": "legacy",
+        "command": ["node", "<INTEGRATIONS_DIR>/gemini-pet-mcp.mjs"],
+        "environment": {
+          "GEMINI_PET_URL": "http://127.0.0.1:18995",
+          "GEMINI_PET_SOURCE": "OpenCode"
+        }
+      }
+    }
+  }
+}

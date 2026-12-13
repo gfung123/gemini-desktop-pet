@@ -80,6 +80,8 @@ export interface PetCursorTick {
   local: { x: number; y: number; insideBounds: boolean };
   ctrlPressed: boolean;
   ctrlPollingAvailable?: boolean;
+  leftMousePressed?: boolean;
+  leftMousePollingAvailable?: boolean;
 }
 
 export interface PetTraySyncPayload {

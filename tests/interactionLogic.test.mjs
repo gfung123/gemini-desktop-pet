@@ -164,6 +164,56 @@ test('headpat tolerates 18px upward/downward arc without dragging and vertical s
   assert.equal(ctrl.onUp(6140).type, 'none', 'Vertical slide >= 6px must not fire tap');
 });
 
+test('headpat supports wide horizontal strokes and 1px high-polling-rate rubbing without false window drag', () => {
+  const ctrl = createPetGestureController();
+
+  // 1. Wide 110px one-way horizontal stroke across both cat ears before reversing -> still headpat, never drag
+  ctrl.onDown(110, 95, 'head', 7000);
+  assert.equal(ctrl.isActive(), true);
+  assert.equal(ctrl.getMode(), 'pending');
+  const wideActions = [];
+  for (let x = 120; x <= 220; x += 10) {
+    wideActions.push(ctrl.onMove(x, 96, 7000 + x));
+  }
+  for (let x = 210; x >= 150; x -= 10) {
+    wideActions.push(ctrl.onMove(x, 94, 7300 + (220 - x)));
+  }
+  assert.equal(
+    wideActions.some((a) => a.type === 'start-drag'),
+    false,
+    'Wide horizontal rubbing across head/cat ears must never promote to window drag'
+  );
+  assert.equal(
+    wideActions.some((a) => a.type === 'headpat'),
+    true,
+    'Wide horizontal rubbing with reversal must trigger headpat'
+  );
+  assert.equal(ctrl.getMode(), 'headpat');
+  assert.equal(ctrl.onUp(7600).type, 'headpat-end');
+  assert.equal(ctrl.isActive(), false);
+
+  // 2. High-polling-rate mouse (1px per event) slow gentle rubbing -> accumulates via anchorX and triggers headpat
+  ctrl.onDown(170, 95, 'head', 8000);
+  const microActions = [];
+  for (let i = 1; i <= 18; i++) {
+    microActions.push(ctrl.onMove(170 + i, 95, 8000 + i * 2));
+  }
+  for (let i = 17; i >= 2; i--) {
+    microActions.push(ctrl.onMove(170 + i, 96, 8050 + (18 - i) * 2));
+  }
+  assert.equal(
+    microActions.some((a) => a.type === 'start-drag'),
+    false,
+    'Slow 1px-step rubbing must never drag window'
+  );
+  assert.equal(
+    microActions.some((a) => a.type === 'headpat'),
+    true,
+    'Slow 1px-step rubbing must accumulate travel and trigger headpat'
+  );
+  assert.equal(ctrl.onUp(8200).type, 'headpat-end');
+});
+
 test('shouldSubmitChatEnter ignores IME composition and Shift+Enter', () => {
   assert.equal(shouldSubmitChatEnter({ key: 'Enter', shiftKey: false, isComposing: true, keyCode: 229 }), false);
   assert.equal(shouldSubmitChatEnter({ key: 'Enter', shiftKey: false, isComposing: false, keyCode: 229 }), false);

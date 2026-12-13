@@ -1,0 +1,13 @@
+# 加入至 ~/.codex/config.toml (Windows: %USERPROFILE%\.codex\config.toml)
+# 1) 啟用生命週期 Hooks (搭配 ~/.codex/hooks.json 使用)
+[features]
+hooks = true
+
+# 2) 回合完成通知 (即使未啟用實驗 hooks 也能在完成時同步桌寵)
+notify = ["node", "<INTEGRATIONS_DIR>/gemini-pet-sync.mjs", "--hook", "codex-notify"]
+
+# 3) 可選：掛載 Gemini Pet MCP 工具，讓 Codex 主動切換表情與狀態氣泡
+[mcp_servers.gemini_pet]
+command = "node"
+args = ["<INTEGRATIONS_DIR>/gemini-pet-mcp.mjs"]
+env = { GEMINI_PET_URL = "http://127.0.0.1:18995", GEMINI_PET_SOURCE = "Codex" }

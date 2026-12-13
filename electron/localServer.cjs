@@ -24,6 +24,18 @@ const MIME_TYPES = {
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', '::1']);
 const WS_OPEN = 1;
+const VALID_AGENT_STATES = new Set(['idle', 'listening', 'thinking', 'speaking', 'working', 'error']);
+const VALID_EXPRESSIONS = new Set(['default', 'happy', 'focused', 'amused', 'sleepy', 'shy', 'surprised', 'smug']);
+const DEFAULT_EXPRESSION_BY_STATE = Object.freeze({
+  idle: 'default',
+  listening: 'default',
+  thinking: 'focused',
+  speaking: 'happy',
+  working: 'focused',
+  error: 'surprised',
+});
+const DEFAULT_AGENT_TTL_SEC = 90;
+const MAX_AGENT_TTL_SEC = 3600;
 
 function isLoopbackAddress(addr) {
   if (!addr) return false;
@@ -151,6 +163,131 @@ function createLocalServer(options) {
   let httpServer = null;
   let wss = null;
   let activePort = 0;
+  let agentIdleTimer = null;
+  let agentState = {
+    state: 'idle',
+    expression: 'default',
+    source: null,
+    bubbleText: '',
+    updatedAt: null,
+    ttlSec: 0,
+  };
+
+  function getAgentSnapshot() {
+    return { ...agentState };
+  }
+
+  function clearAgentIdleTimer() {
+    if (agentIdleTimer) {
+      clearTimeout(agentIdleTimer);
+      agentIdleTimer = null;
+    }
+  }
+
+  function applyAgentStateUpdate(input) {
+    const rawState = typeof input?.state === 'string' ? input.state.trim().toLowerCase() : 'idle';
+    const state = VALID_AGENT_STATES.has(rawState) ? rawState : 'idle';
+    const rawExpr = typeof input?.expression === 'string' ? input.expression.trim().toLowerCase() : '';
+    const expression = VALID_EXPRESSIONS.has(rawExpr)
+      ? rawExpr
+      : DEFAULT_EXPRESSION_BY_STATE[state] || 'default';
+    const source =
+      typeof input?.source === 'string' && input.source.trim()
+        ? input.source.trim().slice(0, 48)
+        : state === 'idle'
+          ? null
+          : agentState.source;
+    const hasBubbleField = typeof input?.bubbleText === 'string';
+    const bubbleText = hasBubbleField ? input.bubbleText.trim().slice(0, 200) : '';
+    const rawTtl =
+      typeof input?.ttlSec === 'number'
+        ? input.ttlSec
+        : typeof input?.timeoutSec === 'number'
+          ? input.timeoutSec
+          : state === 'idle'
+            ? 0
+            : DEFAULT_AGENT_TTL_SEC;
+    const ttlSec =
+      state === 'idle' || !Number.isFinite(rawTtl)
+        ? 0
+        : Math.max(0, Math.min(MAX_AGENT_TTL_SEC, rawTtl));
+
+    const requestId =
+      typeof input?.requestId === 'string' && input.requestId.trim()
+        ? input.requestId.trim()
+        : `req_${crypto.randomUUID().slice(0, 8)}`;
+
+    clearAgentIdleTimer();
+
+    agentState = {
+      state,
+      expression,
+      source,
+      bubbleText,
+      updatedAt: Date.now(),
+      ttlSec,
+    };
+
+    const delivered = relayToAgentClients({
+      type: 'state',
+      requestId,
+      payload: {
+        requestId,
+        state,
+        expression,
+        params: input?.params,
+        props: input?.props,
+      },
+    });
+
+    onPetEvent({
+      type: 'agent:state',
+      agent: getAgentSnapshot(),
+    });
+
+    if (bubbleText) {
+      const durationMs =
+        typeof input?.durationMs === 'number' && Number.isFinite(input.durationMs)
+          ? Math.max(1200, Math.min(30000, input.durationMs))
+          : state === 'idle'
+            ? 4200
+            : Math.min(15000, Math.max(6000, ttlSec > 0 ? ttlSec * 1000 : 8000));
+      onPetEvent({
+        type: 'agent:bubble',
+        text: bubbleText,
+        state,
+        expression,
+        source,
+        durationMs,
+      });
+    } else if (state === 'idle' || input?.clearBubble) {
+      onPetEvent({
+        type: 'agent:bubble',
+        text: '',
+        state,
+        expression,
+        source,
+        durationMs: 0,
+      });
+    }
+
+    if (state !== 'idle' && ttlSec > 0) {
+      agentIdleTimer = setTimeout(() => {
+        agentIdleTimer = null;
+        applyAgentStateUpdate({
+          state: 'idle',
+          expression: 'default',
+          source: null,
+          clearBubble: true,
+        });
+      }, Math.round(ttlSec * 1000));
+      if (typeof agentIdleTimer.unref === 'function') {
+        agentIdleTimer.unref();
+      }
+    }
+
+    return { requestId, delivered, agent: getAgentSnapshot() };
+  }
 
   function relayToAgentClients(msg) {
     const encoded = JSON.stringify(msg);
@@ -294,12 +431,22 @@ function createLocalServer(options) {
           role: c.role,
           characterId: c.capabilities?.characterId || 'gemini',
         }));
+        const snapshot = getAgentSnapshot();
         sendJson(res, 200, {
           ok: true,
           port: activePort,
+          connectedClients: clients.length,
           primary: clients[0]?.id || null,
           characterId: 'gemini',
           availableCharacters: ['gemini'],
+          states: [...VALID_AGENT_STATES],
+          expressions: [...VALID_EXPRESSIONS],
+          state: snapshot.state,
+          expression: snapshot.expression,
+          source: snapshot.source,
+          bubbleText: snapshot.bubbleText,
+          updatedAt: snapshot.updatedAt,
+          agent: snapshot,
           clients,
         });
         return;
@@ -313,27 +460,13 @@ function createLocalServer(options) {
           sendJson(res, 400, { ok: false, error: err.message });
           return;
         }
-        const requestId = typeof body.requestId === 'string' ? body.requestId : `req_${crypto.randomUUID().slice(0, 8)}`;
-        const delivered = relayToAgentClients({
-          type: 'state',
-          requestId,
-          payload: {
-            requestId,
-            state: body.state || 'idle',
-            expression: body.expression,
-            params: body.params,
-            props: body.props,
-          },
+        const outcome = applyAgentStateUpdate(body);
+        sendJson(res, 200, {
+          ok: true,
+          requestId: outcome.requestId,
+          delivered: outcome.delivered,
+          agent: outcome.agent,
         });
-        if (typeof body.bubbleText === 'string' && body.bubbleText.trim()) {
-          onPetEvent({
-            type: 'agent:bubble',
-            text: body.bubbleText.trim().slice(0, 200),
-            state: body.state || 'idle',
-            expression: body.expression || 'default',
-          });
-        }
-        sendJson(res, 200, { ok: true, requestId, delivered });
         return;
       }
 
@@ -346,11 +479,25 @@ function createLocalServer(options) {
           return;
         }
         const requestId = typeof body.requestId === 'string' ? body.requestId : `req_${crypto.randomUUID().slice(0, 8)}`;
+        const mode = body.mode === 'interrupt' ? 'interrupt' : 'queue';
         const delivered = relayToAgentClients({
           type: 'perform',
           requestId,
-          payload: { ...body, requestId },
+          mode,
+          payload: { ...body, requestId, mode },
+          allowAudio: body.allowAudio !== false,
+          allowRecord: false,
         });
+        if (typeof body.bubbleText === 'string' && body.bubbleText.trim()) {
+          onPetEvent({
+            type: 'agent:bubble',
+            text: body.bubbleText.trim().slice(0, 200),
+            state: 'speaking',
+            expression: typeof body.expression === 'string' ? body.expression : 'happy',
+            source: typeof body.source === 'string' ? body.source.trim().slice(0, 48) : agentState.source,
+            durationMs: 6000,
+          });
+        }
         sendJson(res, 200, { ok: true, requestId, delivered });
         return;
       }
@@ -363,12 +510,26 @@ function createLocalServer(options) {
           // optional body
         }
         const requestId = typeof body.requestId === 'string' ? body.requestId : `req_${crypto.randomUUID().slice(0, 8)}`;
+        const resetState = Boolean(body.resetState);
         const delivered = relayToAgentClients({
           type: 'interrupt',
           requestId,
-          resetState: Boolean(body.resetState),
+          resetState,
         });
-        sendJson(res, 200, { ok: true, requestId, delivered });
+        if (resetState) {
+          clearAgentIdleTimer();
+          agentState = {
+            state: 'idle',
+            expression: 'default',
+            source: null,
+            bubbleText: '',
+            updatedAt: Date.now(),
+            ttlSec: 0,
+          };
+          onPetEvent({ type: 'agent:state', agent: getAgentSnapshot() });
+          onPetEvent({ type: 'agent:bubble', text: '', state: 'idle', expression: 'default', durationMs: 0 });
+        }
+        sendJson(res, 200, { ok: true, requestId, delivered, agent: getAgentSnapshot() });
         return;
       }
 
@@ -433,6 +594,7 @@ function createLocalServer(options) {
   }
 
   async function stop() {
+    clearAgentIdleTimer();
     for (const entry of wsClients.values()) {
       try {
         entry.ws.close();
@@ -461,6 +623,7 @@ function createLocalServer(options) {
     start,
     stop,
     getPort: () => activePort,
+    getAgentState: getAgentSnapshot,
     relayToAgentClients,
   };
 }

@@ -3,16 +3,20 @@ import {
   Check,
   Copy,
   ExternalLink,
+  FolderOpen,
+  Play,
   RefreshCw,
   RotateCcw,
   Send,
   Settings,
   Sparkles,
+  Terminal,
   Volume2,
   VolumeX,
   X,
 } from 'lucide-react';
-import type { SidecarStatus } from '../types/companionApi';
+import type { AgentSyncSnapshot, SidecarStatus } from '../types/companionApi';
+import { buildAgentGuides, type AgentGuideId } from '../pet/agentGuides';
 import { DEFAULT_SYSTEM_PROMPT } from '../pet/emotionProtocol';
 import { shouldSubmitChatEnter } from '../pet/hitZones';
 import { DEFAULT_PET_SETTINGS, type PetUserSettings } from '../pet/petSettings';
@@ -50,7 +54,18 @@ export function ChatWindow() {
   const [settings, setSettings] = useState<PetUserSettings>({ ...DEFAULT_PET_SETTINGS });
   const [promptDraft, setPromptDraft] = useState<string>(DEFAULT_SYSTEM_PROMPT);
   const [serverOrigin, setServerOrigin] = useState<string>('http://127.0.0.1:18995');
-  const [copiedEndpoint, setCopiedEndpoint] = useState(false);
+  const [integrationsDir, setIntegrationsDir] = useState<string>('');
+  const [agentState, setAgentState] = useState<AgentSyncSnapshot>({
+    state: 'idle',
+    expression: 'default',
+    source: null,
+    bubbleText: '',
+    updatedAt: null,
+  });
+  const [selectedGuide, setSelectedGuide] = useState<AgentGuideId>('opencode');
+  const [showManualSnippet, setShowManualSnippet] = useState(false);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [testingAgent, setTestingAgent] = useState(false);
 
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
@@ -112,6 +127,10 @@ export function ChatWindow() {
     });
     void api.getServerInfo().then((info) => {
       if (info?.origin) setServerOrigin(info.origin);
+      if (info?.integrationsDir) setIntegrationsDir(info.integrationsDir);
+    });
+    void api.getAgentState?.().then((ag) => {
+      if (ag) setAgentState(ag);
     });
 
     const offStatus = api.onStatusChanged((st) => setStatus(st));
@@ -119,9 +138,11 @@ export function ChatWindow() {
       setSettings(s);
       setPromptDraft(s.systemPrompt);
     });
+    const offAgent = api.onAgentStateChanged?.((ag) => setAgentState(ag));
     return () => {
       offStatus();
       offSettings();
+      offAgent?.();
     };
   }, []);
 
@@ -228,15 +249,66 @@ export function ChatWindow() {
     }
   };
 
-  const handleCopyAgentUrl = async () => {
-    const endpoint = `${serverOrigin}/api/agent/state`;
+  const handleCopyText = async (key: string, text: string) => {
     try {
-      await navigator.clipboard.writeText(endpoint);
-      setCopiedEndpoint(true);
-      window.setTimeout(() => setCopiedEndpoint(false), 1600);
+      await navigator.clipboard.writeText(text);
+      setCopiedKey(key);
+      window.setTimeout(() => {
+        setCopiedKey((prev) => (prev === key ? null : prev));
+      }, 1600);
     } catch {
       // ignore clipboard errors
     }
+  };
+
+  const handleTestAgentState = async (
+    state: AgentSyncSnapshot['state'],
+    expression: string,
+    bubbleText: string
+  ) => {
+    if (testingAgent) return;
+    setTestingAgent(true);
+    try {
+      await fetch(`${serverOrigin}/api/agent/state`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          source: '測試連動',
+          state,
+          expression,
+          bubbleText,
+          ttlSec: state === 'idle' ? 0 : 12,
+        }),
+      });
+    } catch {
+      // ignore network error
+    } finally {
+      setTestingAgent(false);
+    }
+  };
+
+  const handleResetAgentState = async () => {
+    try {
+      await fetch(`${serverOrigin}/api/agent/interrupt`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ resetState: true }),
+      });
+    } catch {
+      // ignore
+    }
+  };
+
+  const agentGuides = buildAgentGuides(serverOrigin, integrationsDir);
+  const activeGuide = agentGuides.find((g) => g.id === selectedGuide) ?? agentGuides[0];
+
+  const AGENT_STATE_LABEL: Record<AgentSyncSnapshot['state'], string> = {
+    idle: '待命中',
+    listening: '聆聽中',
+    thinking: '思考中',
+    speaking: '回覆中',
+    working: '工作中',
+    error: '發生錯誤',
   };
 
   const statusDotColor = status.ready
@@ -454,24 +526,197 @@ export function ChatWindow() {
             </div>
           </div>
 
-          {/* Local Agent Driver Bridge Info */}
+          {/* Local Agent Driver Bridge Info & Interactive Setup Guide */}
           <div
-            className="rounded-xl p-3 space-y-1.5"
+            className="rounded-xl p-3 space-y-2.5"
             style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.07)' }}
           >
-            <div className="font-medium text-slate-100">外部 AI 夥伴連動端點（本機）</div>
+            <div className="flex items-center justify-between gap-2">
+              <div className="font-medium text-slate-100 flex items-center gap-1.5">
+                <Terminal size={13} className="text-violet-300" />
+                <span>外部 AI Agent 狀態連動</span>
+              </div>
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${
+                  agentState.state === 'idle'
+                    ? 'bg-white/8 text-slate-300'
+                    : agentState.state === 'error'
+                      ? 'bg-rose-500/20 text-rose-200'
+                      : 'bg-emerald-500/20 text-emerald-200'
+                }`}
+              >
+                {agentState.source && agentState.state !== 'idle' ? `${agentState.source} · ` : ''}
+                {AGENT_STATE_LABEL[agentState.state] || agentState.state}
+              </span>
+            </div>
+
+            {/* Loopback endpoint + open folder */}
             <div className="flex items-center gap-1.5">
               <code className="flex-1 truncate px-2 py-1 rounded bg-slate-950/70 text-[10.5px] text-violet-200 border border-white/8">
                 {`${serverOrigin}/api/agent/state`}
               </code>
               <button
                 type="button"
-                onClick={() => void handleCopyAgentUrl()}
+                onClick={() => void handleCopyText('endpoint', `${serverOrigin}/api/agent/state`)}
                 className="p-1.5 rounded-lg bg-white/8 hover:bg-white/15 text-slate-200 cursor-pointer"
-                title="複製端點"
+                title="複製 API 端點"
               >
-                {copiedEndpoint ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
+                {copiedKey === 'endpoint' ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
               </button>
+              <button
+                type="button"
+                onClick={() => void window.companionAPI?.openIntegrationsFolder?.()}
+                className="p-1.5 rounded-lg bg-white/8 hover:bg-white/15 text-slate-200 cursor-pointer"
+                title="開啟內建整合包資料夾"
+              >
+                <FolderOpen size={12} />
+              </button>
+            </div>
+
+            {/* One-click live test controls */}
+            <div className="flex items-center gap-1 flex-wrap">
+              <span className="text-[10.5px] text-slate-400 mr-0.5 flex items-center gap-1">
+                <Play size={10} /> 測試:
+              </span>
+              <button
+                type="button"
+                disabled={testingAgent}
+                onClick={() => void handleTestAgentState('thinking', 'focused', '正在思考架構與實作方案…')}
+                className="px-2 py-0.5 rounded-md text-[10.5px] bg-white/8 hover:bg-violet-500/30 text-slate-200 cursor-pointer disabled:opacity-50"
+              >
+                思考
+              </button>
+              <button
+                type="button"
+                disabled={testingAgent}
+                onClick={() => void handleTestAgentState('working', 'focused', '正在執行編譯與測試…')}
+                className="px-2 py-0.5 rounded-md text-[10.5px] bg-white/8 hover:bg-violet-500/30 text-slate-200 cursor-pointer disabled:opacity-50"
+              >
+                工作
+              </button>
+              <button
+                type="button"
+                disabled={testingAgent}
+                onClick={() => void handleTestAgentState('error', 'surprised', '偵測到錯誤，檢查日誌中！')}
+                className="px-2 py-0.5 rounded-md text-[10.5px] bg-white/8 hover:bg-rose-500/30 text-slate-200 cursor-pointer disabled:opacity-50"
+              >
+                報錯
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleResetAgentState()}
+                className="px-2 py-0.5 rounded-md text-[10.5px] bg-white/8 hover:bg-emerald-500/30 text-slate-200 cursor-pointer"
+              >
+                重置待命
+              </button>
+            </div>
+
+            <div className="h-px bg-white/8" />
+
+            {/* Tool switcher tabs */}
+            <div className="flex flex-wrap gap-1">
+              {agentGuides.map((g) => (
+                <button
+                  key={g.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedGuide(g.id);
+                    setShowManualSnippet(false);
+                  }}
+                  className={`px-2 py-1 rounded-lg text-[10.5px] font-medium transition cursor-pointer ${
+                    activeGuide.id === g.id
+                      ? 'bg-violet-500/35 text-violet-100 border border-violet-400/40'
+                      : 'bg-white/6 text-slate-300 hover:bg-white/12 border border-transparent'
+                  }`}
+                >
+                  {g.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Active tool guide details */}
+            <div className="rounded-lg p-2.5 space-y-2 bg-slate-950/55 border border-white/8">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-violet-200">{activeGuide.label}</span>
+                <span className="text-[10px] px-1.5 py-0.5 rounded bg-violet-500/20 text-violet-200">
+                  {activeGuide.badge}
+                </span>
+              </div>
+              <p className="text-[10.5px] leading-relaxed text-slate-300">{activeGuide.summary}</p>
+              <div className="text-[10px] text-slate-400 break-all">
+                設定位置：<code className="text-slate-200">{activeGuide.configPath}</code>
+              </div>
+              <ol className="list-decimal list-inside space-y-1 text-[10.5px] leading-relaxed text-slate-200">
+                {activeGuide.steps.map((step, idx) => (
+                  <li key={idx}>{step}</li>
+                ))}
+              </ol>
+
+              {activeGuide.quickInstallCmd && (
+                <div className="space-y-1 pt-0.5">
+                  <div className="flex items-center justify-between text-[10px] text-slate-400">
+                    <span>{activeGuide.id === 'http' ? 'CLI 快捷指令' : '一鍵懶人包安裝指令（PowerShell）'}</span>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyText(`cmd-${activeGuide.id}`, activeGuide.quickInstallCmd!)}
+                      className="flex items-center gap-1 text-violet-300 hover:text-violet-200 cursor-pointer"
+                    >
+                      {copiedKey === `cmd-${activeGuide.id}` ? (
+                        <>
+                          <Check size={11} className="text-emerald-400" /> 已複製
+                        </>
+                      ) : (
+                        <>
+                          <Copy size={11} /> 複製指令
+                        </>
+                      )}
+                    </button>
+                  </div>
+                  <pre className="pet-scroll overflow-x-auto p-1.5 rounded bg-black/45 text-[10px] text-emerald-200 border border-white/8 select-text">
+                    {activeGuide.quickInstallCmd}
+                  </pre>
+                </div>
+              )}
+
+              <div className="pt-0.5">
+                <div className="flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={() => setShowManualSnippet((v) => !v)}
+                    className="text-[10.5px] text-violet-300 hover:text-violet-200 cursor-pointer"
+                  >
+                    {showManualSnippet ? '收合' : '檢視'} {activeGuide.snippetTitle}
+                  </button>
+                  {showManualSnippet && (
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyText(`snip-${activeGuide.id}`, activeGuide.snippet)}
+                      className="flex items-center gap-1 text-[10px] text-violet-300 hover:text-violet-200 cursor-pointer"
+                    >
+                      {copiedKey === `snip-${activeGuide.id}` ? (
+                        <>
+                          <Check size={11} className="text-emerald-400" /> 已複製
+                        </>
+                      ) : (
+                        <>
+                          <Copy size={11} /> 複製片段
+                        </>
+                      )}
+                    </button>
+                  )}
+                </div>
+                {showManualSnippet && (
+                  <pre className="pet-scroll mt-1.5 max-h-40 overflow-auto p-2 rounded bg-black/50 text-[10px] leading-relaxed text-slate-200 border border-white/8 select-text">
+                    {activeGuide.snippet}
+                  </pre>
+                )}
+              </div>
+
+              {activeGuide.note && (
+                <div className="text-[10px] leading-relaxed text-slate-400 border-t border-white/8 pt-1.5">
+                  提示：{activeGuide.note}
+                </div>
+              )}
             </div>
           </div>
         </div>
