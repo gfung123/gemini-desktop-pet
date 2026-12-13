@@ -414,8 +414,12 @@ function createLocalServer(options) {
       wss = null;
     }
     if (httpServer) {
-      await new Promise((resolve) => httpServer.close(() => resolve()));
+      const srv = httpServer;
       httpServer = null;
+      if (typeof srv.closeAllConnections === 'function') {
+        srv.closeAllConnections();
+      }
+      await new Promise((resolve) => srv.close(() => resolve()));
     }
     activePort = 0;
   }

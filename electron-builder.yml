@@ -1,0 +1,52 @@
+appId: com.gfung612.gemini-pet
+productName: Gemini Pet
+copyright: Copyright (c) 2026 gfung612
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**/*
+  - electron/**/*
+  - package.json
+  - node_modules/**/*
+  - "!node_modules/electron/**"
+  - "!node_modules/electron-builder/**"
+  - "!node_modules/app-builder-lib/**"
+  - "!node_modules/builder-util/**"
+  - "!node_modules/vite/**"
+  - "!node_modules/typescript/**"
+  - "!node_modules/pngjs/**"
+  - "!node_modules/esbuild/**"
+  - "!node_modules/@esbuild/**"
+  - "!node_modules/@tailwindcss/**"
+  - "!node_modules/tailwindcss/**"
+  - "!node_modules/@types/**"
+  - "!sidecar/**"
+  - "!tests/**"
+  - "!docs/**"
+  - "!scripts/**"
+  - "!src/**"
+asar: true
+asarUnpack:
+  - node_modules/koffi/**/*
+extraResources:
+  - from: sidecar/dist/gemini-sidecar
+    to: sidecar
+win:
+  icon: build/icon.ico
+  signExecutable: false
+  artifactName: Gemini-Pet-${version}-win.${ext}
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: zip
+      arch:
+        - x64
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Gemini Pet
+  artifactName: Gemini-Pet-Setup-${version}.${ext}

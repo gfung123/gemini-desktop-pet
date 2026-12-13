@@ -769,6 +769,11 @@ function createWindows(origin) {
     scheduleSaveBounds();
     if (runtimeState.chatOpen) dockChatWindow();
   });
+  petWin.on('close', () => {
+    if (!isQuitting) {
+      gracefulQuit();
+    }
+  });
   petWin.on('closed', () => {
     stopGestureLoop(false);
     stopCursorPolling();
