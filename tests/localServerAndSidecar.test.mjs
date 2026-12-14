@@ -442,8 +442,17 @@ test('win32Frameless strips caption/border styles without disabling DWM NC rende
   assert.equal(changedAgain, false);
   assert.equal(setWindowPosCalls, 1);
 
-  // main.cjs must not call setShape (Win32 SetWindowRgn forces classic caption fallback) and petWin title must be empty
+  // main.cjs must not call setShape / applyWindowShape, petWin must use empty title and omit backgroundMaterial
   const mainSrc = fs.readFileSync(path.join(import.meta.dirname, '..', 'electron', 'main.cjs'), 'utf8');
   assert.equal(mainSrc.includes('.setShape('), false, 'main.cjs must not call setShape on Win32 frameless transparent window');
+  assert.equal(mainSrc.includes('applyWindowShape'), false, 'main.cjs must not contain dangling applyWindowShape calls');
   assert.ok(/petWin\s*=\s*new BrowserWindow\([\s\S]*?title:\s*''/.test(mainSrc), 'petWin should use empty title string');
+  const petWinBlock = mainSrc.match(/petWin\s*=\s*new BrowserWindow\(\{[\s\S]*?\}\);/)?.[0] || '';
+  assert.equal(petWinBlock.includes('backgroundMaterial'), false, 'petWin should not pass backgroundMaterial on transparent frameless window');
+
+  // Electron version must include the #47386/#48378 frameless transparent titlebar fixes (not 35.5-35.7)
+  const pkg = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', 'package.json'), 'utf8'));
+  const electronSpec = String(pkg.devDependencies?.electron || '');
+  const major = Number((electronSpec.match(/(\d+)\./) || [])[1] || 0);
+  assert.ok(major >= 38, `Electron major version must be >= 38 to avoid Win32 transparent titlebar regression #46882 (got ${electronSpec})`);
 });

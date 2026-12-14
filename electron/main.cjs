@@ -627,7 +627,7 @@ function setupIpc() {
     const factor = deltaY < 0 ? 1.07 : 0.93;
     const next = scaleBoundsFromBottomCenter(petWin.getBounds(), factor);
     petWin.setBounds(next, false);
-    applyWindowShape(petWin, next);
+    applyWin32FramelessFix(petWin, false);
     if (runtimeState.chatOpen) dockChatWindow();
     scheduleSaveBounds();
   });
@@ -756,7 +756,6 @@ function createWindows(origin) {
     frame: false,
     thickFrame: false,
     roundedCorners: false,
-    backgroundMaterial: 'none',
     autoHideMenuBar: true,
     focusable: false,
     alwaysOnTop: true,
