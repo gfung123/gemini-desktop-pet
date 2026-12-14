@@ -1137,6 +1137,336 @@
       },
       "visible": true,
       "opacity": 1
+    },
+    {
+      "id": "arm_R_work",
+      "name": "Right Arm (Typing Work)",
+      "nameZh": "右手（工作打字）",
+      "group": "body",
+      "zIndex": 52,
+      "pivot": [
+        362,
+        505
+      ],
+      "meshCols": 10,
+      "meshRows": 12,
+      "src": "./characters/gemini/parts/arm_R_work.png",
+      "bounds": {
+        "x": 277,
+        "y": 517,
+        "w": 126,
+        "h": 190
+      },
+      "visible": false,
+      "opacity": 0
+    },
+    {
+      "id": "arm_L_work",
+      "name": "Left Arm (Typing Work)",
+      "nameZh": "左手（工作打字）",
+      "group": "body",
+      "zIndex": 53,
+      "pivot": [
+        502,
+        505
+      ],
+      "meshCols": 10,
+      "meshRows": 12,
+      "src": "./characters/gemini/parts/arm_L_work.png",
+      "bounds": {
+        "x": 454,
+        "y": 517,
+        "w": 132,
+        "h": 190
+      },
+      "visible": false,
+      "opacity": 0
+    },
+    {
+      "id": "prop_work_laptop",
+      "name": "Holographic Starlight Laptop",
+      "nameZh": "星光全息筆電",
+      "group": "accessory",
+      "zIndex": 54,
+      "pivot": [
+        432,
+        640
+      ],
+      "meshCols": 8,
+      "meshRows": 8,
+      "src": "./characters/gemini/parts/prop_work_laptop.png",
+      "bounds": {
+        "x": 205,
+        "y": 605,
+        "w": 352,
+        "h": 103
+      },
+      "visible": false,
+      "opacity": 0
+    },
+    {
+      "id": "prop_error_overlay",
+      "name": "Error Alert Overlay",
+      "nameZh": "報錯警告彈窗",
+      "group": "accessory",
+      "zIndex": 55,
+      "pivot": [
+        432,
+        555
+      ],
+      "meshCols": 6,
+      "meshRows": 6,
+      "src": "./characters/gemini/parts/prop_error_overlay.png",
+      "bounds": {
+        "x": 403,
+        "y": 562,
+        "w": 231,
+        "h": 190
+      },
+      "visible": false,
+      "opacity": 0
+    },
+    {
+      "id": "fx_sweat_drop",
+      "name": "Nervous Sweat Drop",
+      "nameZh": "慌張汗滴",
+      "group": "face",
+      "zIndex": 47.5,
+      "pivot": [
+        321,
+        307
+      ],
+      "meshCols": 4,
+      "meshRows": 4,
+      "src": "./characters/gemini/parts/fx_sweat_drop.png",
+      "bounds": {
+        "x": 306,
+        "y": 278,
+        "w": 30,
+        "h": 58
+      },
+      "visible": false,
+      "opacity": 0
+    },
+    {
+      "id": "arm_R_think",
+      "name": "Right Arm (Chin-Resting Think)",
+      "nameZh": "右手（托腮思考）",
+      "group": "body",
+      "zIndex": 56,
+      "pivot": [
+        362,
+        505
+      ],
+      "meshCols": 10,
+      "meshRows": 12,
+      "src": "./characters/gemini/parts/arm_R_think.png",
+      "bounds": {
+        "x": 291,
+        "y": 418,
+        "w": 127,
+        "h": 213
+      },
+      "visible": false,
+      "opacity": 0
+    },
+    {
+      "id": "prop_think_bubble",
+      "name": "Starlight Thought Bubble",
+      "nameZh": "星芒思考泡泡",
+      "group": "accessory",
+      "zIndex": 57,
+      "pivot": [
+        725,
+        205
+      ],
+      "meshCols": 6,
+      "meshRows": 6,
+      "src": "./characters/gemini/parts/prop_think_bubble.png",
+      "bounds": {
+        "x": 650,
+        "y": 82,
+        "w": 162,
+        "h": 188
+      },
+      "visible": false,
+      "opacity": 0
+    },
+    {
+      "id": "prop_nap_pillow",
+      "name": "Starry Cloud Nap Pillow",
+      "nameZh": "星芒小雲朵抱枕",
+      "group": "accessory",
+      "zIndex": 50,
+      "pivot": [
+        432,
+        620
+      ],
+      "meshCols": 8,
+      "meshRows": 8,
+      "src": "./characters/gemini/parts/prop_nap_pillow.png",
+      "bounds": {
+        "x": 311,
+        "y": 497,
+        "w": 226,
+        "h": 219
+      },
+      "visible": false,
+      "opacity": 0
+    },
+    {
+      "id": "arm_R_nap",
+      "name": "Right Arm (Hugging Pillow)",
+      "nameZh": "右手（抱枕打瞌睡）",
+      "group": "body",
+      "zIndex": 51,
+      "pivot": [
+        362,
+        505
+      ],
+      "meshCols": 10,
+      "meshRows": 12,
+      "src": "./characters/gemini/parts/arm_R_nap.png",
+      "bounds": {
+        "x": 287,
+        "y": 473,
+        "w": 147,
+        "h": 218
+      },
+      "visible": false,
+      "opacity": 0
+    },
+    {
+      "id": "arm_L_nap",
+      "name": "Left Arm (Hugging Pillow)",
+      "nameZh": "左手（抱枕打瞌睡）",
+      "group": "body",
+      "zIndex": 51.5,
+      "pivot": [
+        502,
+        505
+      ],
+      "meshCols": 10,
+      "meshRows": 12,
+      "src": "./characters/gemini/parts/arm_L_nap.png",
+      "bounds": {
+        "x": 430,
+        "y": 473,
+        "w": 147,
+        "h": 247
+      },
+      "visible": false,
+      "opacity": 0
+    },
+    {
+      "id": "prop_milk_tea",
+      "name": "Starlight Bubble Milk Tea",
+      "nameZh": "星光珍珠奶茶",
+      "group": "accessory",
+      "zIndex": 58,
+      "pivot": [
+        525,
+        515
+      ],
+      "meshCols": 6,
+      "meshRows": 8,
+      "src": "./characters/gemini/parts/prop_milk_tea.png",
+      "bounds": {
+        "x": 467,
+        "y": 421,
+        "w": 101,
+        "h": 164
+      },
+      "visible": false,
+      "opacity": 0
+    },
+    {
+      "id": "arm_L_milk_tea",
+      "name": "Left Arm (Holding Milk Tea)",
+      "nameZh": "左手（捧珍珠奶茶）",
+      "group": "body",
+      "zIndex": 59,
+      "pivot": [
+        502,
+        505
+      ],
+      "meshCols": 10,
+      "meshRows": 12,
+      "src": "./characters/gemini/parts/arm_L_milk_tea.png",
+      "bounds": {
+        "x": 473,
+        "y": 473,
+        "w": 120,
+        "h": 181
+      },
+      "visible": false,
+      "opacity": 0
+    },
+    {
+      "id": "prop_phone",
+      "name": "Starlight Smartphone",
+      "nameZh": "星光智慧手機",
+      "group": "accessory",
+      "zIndex": 60,
+      "pivot": [
+        432,
+        605
+      ],
+      "meshCols": 6,
+      "meshRows": 6,
+      "src": "./characters/gemini/parts/prop_phone.png",
+      "bounds": {
+        "x": 391,
+        "y": 491,
+        "w": 82,
+        "h": 110
+      },
+      "visible": false,
+      "opacity": 0
+    },
+    {
+      "id": "arm_R_phone",
+      "name": "Right Arm (Holding Phone)",
+      "nameZh": "右手（雙手滑手機）",
+      "group": "body",
+      "zIndex": 61,
+      "pivot": [
+        362,
+        505
+      ],
+      "meshCols": 10,
+      "meshRows": 12,
+      "src": "./characters/gemini/parts/arm_R_phone.png",
+      "bounds": {
+        "x": 281,
+        "y": 517,
+        "w": 152,
+        "h": 171
+      },
+      "visible": false,
+      "opacity": 0
+    },
+    {
+      "id": "arm_L_phone",
+      "name": "Left Arm (Holding Phone)",
+      "nameZh": "左手（雙手滑手機）",
+      "group": "body",
+      "zIndex": 62,
+      "pivot": [
+        502,
+        505
+      ],
+      "meshCols": 10,
+      "meshRows": 12,
+      "src": "./characters/gemini/parts/arm_L_phone.png",
+      "bounds": {
+        "x": 431,
+        "y": 517,
+        "w": 153,
+        "h": 171
+      },
+      "visible": false,
+      "opacity": 0
     }
   ]
 }
