@@ -12,6 +12,11 @@ VALID_EMOTIONS: frozenset[str] = frozenset(
         "shy",
         "surprised",
         "smug",
+        "drowsy",
+        "cozy",
+        "curious",
+        "panicked",
+        "proud",
     }
 )
 

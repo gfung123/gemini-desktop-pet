@@ -31,6 +31,27 @@ test('settingsStore loads defaults, merges partial patches, and persists to disk
     const reloaded = createSettingsStore(file).load();
     assert.equal(reloaded.openAtLogin, true);
     assert.equal(reloaded.ttsRate, 1.2);
+    assert.equal(reloaded.gazeMode, 'auto');
+    assert.equal(reloaded.idleRoutinesEnabled, true);
+
+    // Legacy settings.json missing gazeMode/idleRoutinesEnabled + invalid gazeMode sanitization
+    fs.writeFileSync(
+      file,
+      JSON.stringify({ openAtLogin: false, ttsEnabled: true, ttsRate: 1.15, gazeMode: 'bogus', systemPrompt: 'custom' }),
+      'utf8'
+    );
+    const migrated = createSettingsStore(file).load();
+    assert.equal(migrated.gazeMode, 'auto');
+    assert.equal(migrated.idleRoutinesEnabled, true);
+    assert.equal(migrated.ttsRate, 1.15);
+    assert.equal(migrated.systemPrompt, 'custom');
+
+    // Valid gazeMode and idleRoutinesEnabled persist
+    const store2 = createSettingsStore(file);
+    store2.save({ gazeMode: 'autonomous', idleRoutinesEnabled: false });
+    const reloaded2 = createSettingsStore(file).load();
+    assert.equal(reloaded2.gazeMode, 'autonomous');
+    assert.equal(reloaded2.idleRoutinesEnabled, false);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
@@ -142,6 +163,23 @@ test('localServer proxies chat with pet events and relays agent state over WS wi
     await new Promise((r) => setTimeout(r, 40));
     assert.ok(wsMessages.some((m) => m.type === 'state' && m.payload.state === 'working'));
     assert.ok(petEvents.some((e) => e.type === 'agent:bubble' && e.text === '編譯中…'));
+
+    // 3b. Default expressions for error (panicked) and listening (curious)
+    const errStateRes = await fetch(`${origin}/api/agent/state`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ state: 'error' }),
+    });
+    assert.equal(errStateRes.status, 200);
+    assert.equal((await errStateRes.json()).agent.expression, 'panicked');
+
+    const listenStateRes = await fetch(`${origin}/api/agent/state`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ state: 'listening' }),
+    });
+    assert.equal(listenStateRes.status, 200);
+    assert.equal((await listenStateRes.json()).agent.expression, 'curious');
 
     // 4. Non-loopback Origin is rejected with 403
     const evilRes = await new Promise((resolve, reject) => {

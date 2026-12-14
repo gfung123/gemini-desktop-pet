@@ -54,7 +54,7 @@ const TOOLS = [
         },
         expression: {
           type: 'string',
-          enum: ['default', 'happy', 'focused', 'amused', 'sleepy', 'shy', 'surprised', 'smug'],
+          enum: ['default', 'happy', 'focused', 'amused', 'sleepy', 'shy', 'surprised', 'smug', 'drowsy', 'cozy', 'curious', 'panicked', 'proud'],
           description: 'Optional Live2D expression preset.',
         },
         bubbleText: {
@@ -83,7 +83,7 @@ const TOOLS = [
         mode: { type: 'string', enum: ['queue', 'interrupt'] },
         expression: {
           type: 'string',
-          enum: ['default', 'happy', 'focused', 'amused', 'sleepy', 'shy', 'surprised', 'smug'],
+          enum: ['default', 'happy', 'focused', 'amused', 'sleepy', 'shy', 'surprised', 'smug', 'drowsy', 'cozy', 'curious', 'panicked', 'proud'],
         },
         bubbleText: { type: 'string' },
         source: { type: 'string' },

@@ -60,6 +60,11 @@ def test_parse_emotion_tag_valid_and_fallback() -> None:
     assert text == "哇！發現星星了！"
     assert "[emotion:" not in text
 
+    for new_mood in ("drowsy", "cozy", "curious", "panicked", "proud"):
+        parsed_mood, parsed_text = parse_emotion_reply(f"[emotion:{new_mood}] 測試 {new_mood}")
+        assert parsed_mood == new_mood
+        assert parsed_text == f"測試 {new_mood}"
+
 
 def test_find_firefox_cookies_standard_and_msstore(tmp_path: Path) -> None:
     now_ms = int(time.time() * 1000)

@@ -34,6 +34,11 @@ const VALID_EXPRESSIONS = new Set([
   'shy',
   'surprised',
   'smug',
+  'drowsy',
+  'cozy',
+  'curious',
+  'panicked',
+  'proud',
 ]);
 
 function truncate(text, maxLen = 72) {

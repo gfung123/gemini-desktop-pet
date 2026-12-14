@@ -25,14 +25,28 @@ const MIME_TYPES = {
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', '::1']);
 const WS_OPEN = 1;
 const VALID_AGENT_STATES = new Set(['idle', 'listening', 'thinking', 'speaking', 'working', 'error']);
-const VALID_EXPRESSIONS = new Set(['default', 'happy', 'focused', 'amused', 'sleepy', 'shy', 'surprised', 'smug']);
+const VALID_EXPRESSIONS = new Set([
+  'default',
+  'happy',
+  'focused',
+  'amused',
+  'sleepy',
+  'shy',
+  'surprised',
+  'smug',
+  'drowsy',
+  'cozy',
+  'curious',
+  'panicked',
+  'proud',
+]);
 const DEFAULT_EXPRESSION_BY_STATE = Object.freeze({
   idle: 'default',
-  listening: 'default',
+  listening: 'curious',
   thinking: 'focused',
   speaking: 'happy',
   working: 'focused',
-  error: 'surprised',
+  error: 'panicked',
 });
 const DEFAULT_AGENT_TTL_SEC = 90;
 const MAX_AGENT_TTL_SEC = 3600;

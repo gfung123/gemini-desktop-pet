@@ -72,7 +72,7 @@ export default {
           if (event?.status === 'error') {
             sendPetState({
               state: 'error',
-              expression: 'surprised',
+              expression: 'panicked',
               bubbleText: `${event?.tool || '工具'} 執行失敗`,
               ttlSec: 25,
             });
@@ -105,14 +105,14 @@ export default {
             } else if (type === 'session.execution.succeeded' || type === 'session.idle') {
               sendPetState({
                 state: 'idle',
-                expression: 'happy',
+                expression: 'proud',
                 bubbleText: 'OpenCode 任務完成囉 ✨',
                 ttlSec: 0,
               });
             } else if (type === 'session.execution.failed' || type === 'session.error') {
               sendPetState({
                 state: 'error',
-                expression: 'surprised',
+                expression: 'panicked',
                 bubbleText: 'OpenCode 執行發生錯誤',
                 ttlSec: 25,
               });
