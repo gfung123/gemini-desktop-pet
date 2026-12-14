@@ -29,6 +29,10 @@ import {
   resolveStarryEyeGazeX,
   resolveStarryEyeGazeY,
 } from './eyeGazeConfig';
+import {
+  classifySpecialPartKind,
+  computeChinCoupledArmOffset,
+} from './partRoleClassifier';
 
 const enum PartRole {
   BODY_INNER = 0,
@@ -171,6 +175,7 @@ interface LoadedPart {
   isTailGlow: boolean;
   isSkirtPanel: boolean;
   isSkirtRibbon: boolean;
+  isChinCoupledArm: boolean;
   hashPhase: number; // [-1, 1] deterministic phase offset for multi-strand hair/panels
   rootX: number; // Resolved canvas-pixel pivot X
   rootY: number; // Resolved canvas-pixel pivot Y
@@ -390,15 +395,19 @@ function classifyPartRole(meta: Live2DPartMeta): {
   const id = meta.id;
   let sideSign = detectSideSign(id);
 
-  // 0. Declarative interactive props (prop_*)
-  if (id.startsWith('prop_')) {
-    if (id.includes('hat') || id.includes('helmet')) {
-      return { role: PartRole.PROP_HEAD, sideSign: 0, isExactId: true };
-    }
-    if (id.includes('rice') || id.includes('basin') || id.includes('hand')) {
-      return { role: PartRole.PROP_HAND, sideSign, isExactId: false };
-    }
+  // 0. Declarative interactive props (prop_*) and face FX (fx_sweat*, fx_face_*)
+  const specialKind = classifySpecialPartKind(id);
+  if (specialKind === 'prop_head') {
+    return { role: PartRole.PROP_HEAD, sideSign: 0, isExactId: true };
+  }
+  if (specialKind === 'prop_hand') {
+    return { role: PartRole.PROP_HAND, sideSign, isExactId: false };
+  }
+  if (specialKind === 'prop_float') {
     return { role: PartRole.PROP_FLOAT, sideSign, isExactId: false };
+  }
+  if (specialKind === 'face_fx') {
+    return { role: PartRole.FACE_EXTRA, sideSign, isExactId: false };
   }
 
   // 1. Eyes (exact + prefix sub-parts including eye_L/R_iris_glow)
@@ -1243,6 +1252,7 @@ export class Live2DWebGLRenderer {
           isTailGlow: meta.id.includes('whale_tail_glow'),
           isSkirtPanel: meta.id.startsWith('skirt_panel_'),
           isSkirtRibbon: meta.id.startsWith('skirt_ribbon_'),
+          isChinCoupledArm: classifySpecialPartKind(meta.id) === 'arm_chin_coupled',
           hashPhase: classified.isExactId ? 0 : hashIdToPhase(meta.id),
           rootX,
           rootY,
@@ -2046,9 +2056,20 @@ export class Live2DWebGLRenderer {
           const shUw = shUwRaw < 0 ? 0 : shUwRaw > 1.05 ? 1.05 : shUwRaw;
           const shRollW = 0.32 + 0.68 * shUw;
           const shRoll = bzRad * 0.52 * (shRollW < 1 ? shRollW : 1);
-          this.rotate2DInPlace(armLocalX, armLocalY, 0, 0, shRoll);
-          x = liveShX + this.tmpX;
-          y = liveShY + this.tmpY;
+          let finalArmRot = shRoll;
+          let chinDx = 0;
+          let chinDy = 0;
+          if (part.isChinCoupledArm) {
+            const distFromSh = Math.hypot(bx0 - armShX, by0 - armShY);
+            const chinV = Math.max(0, Math.min(1, distFromSh / Math.max(1, armH * 0.72)));
+            const chin = computeChinCoupledArmOffset(ax, ay, azRad, chinV);
+            chinDx = chin.dx;
+            chinDy = chin.dy;
+            finalArmRot += chin.extraRotRad;
+          }
+          this.rotate2DInPlace(armLocalX, armLocalY, 0, 0, finalArmRot);
+          x = liveShX + this.tmpX + chinDx;
+          y = liveShY + this.tmpY + chinDy;
           break;
         }
         case PartRole.LOWER_BODY: {
