@@ -527,6 +527,36 @@ function buildMenu() {
       click: () => updateSettings({ ttsEnabled: !s.ttsEnabled }),
     },
     {
+      label: '視線模式',
+      submenu: [
+        {
+          label: '自主為主（推薦）',
+          type: 'radio',
+          checked: (s.gazeMode || 'auto') === 'auto',
+          click: () => updateSettings({ gazeMode: 'auto' }),
+        },
+        {
+          label: '持續跟隨滑鼠',
+          type: 'radio',
+          checked: s.gazeMode === 'cursor',
+          click: () => updateSettings({ gazeMode: 'cursor' }),
+        },
+        {
+          label: '純自主不追鼠',
+          type: 'radio',
+          checked: s.gazeMode === 'autonomous',
+          click: () => updateSettings({ gazeMode: 'autonomous' }),
+        },
+      ],
+    },
+    {
+      label: '閒置日常動作（喝奶茶／滑手機／打瞌睡）',
+      type: 'checkbox',
+      checked: s.idleRoutinesEnabled !== false,
+      click: () => updateSettings({ idleRoutinesEnabled: s.idleRoutinesEnabled === false }),
+    },
+    { type: 'separator' },
+    {
       label: '滑鼠穿透 (Ctrl + 左鍵)',
       type: 'checkbox',
       checked: Boolean(runtimeState.clickThroughLocked),
@@ -739,6 +769,12 @@ function setupIpc() {
   ipcMain.handle('companion:reset-chat', async () => {
     if (!sidecarManager) return { ok: true };
     return sidecarManager.resetChat();
+  });
+  ipcMain.handle('companion:preview-routine', (_event, rawActivity) => {
+    const allowed = new Set(['milk_tea', 'phone', 'drowsy', 'nap', 'stretch_yawn', 'reset']);
+    const activity = typeof rawActivity === 'string' && allowed.has(rawActivity) ? rawActivity : 'reset';
+    emitPetEvent({ type: 'pet:preview-routine', activity });
+    return true;
   });
   ipcMain.handle('companion:open-external', async (_event, rawUrl) => {
     try {

@@ -15,11 +15,11 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import type { AgentSyncSnapshot, SidecarStatus } from '../types/companionApi';
+import type { AgentSyncSnapshot, PetPreviewRoutineId, SidecarStatus } from '../types/companionApi';
 import { buildAgentGuides, type AgentGuideId } from '../pet/agentGuides';
 import { DEFAULT_SYSTEM_PROMPT } from '../pet/emotionProtocol';
 import { shouldSubmitChatEnter } from '../pet/hitZones';
-import { DEFAULT_PET_SETTINGS, type PetUserSettings } from '../pet/petSettings';
+import { DEFAULT_PET_SETTINGS, type PetGazeMode, type PetUserSettings } from '../pet/petSettings';
 
 interface ChatMessage {
   id: string;
@@ -41,6 +41,11 @@ const EMOTION_BADGE: Record<string, string> = {
   amused: '😉 俏皮',
   sleepy: '🌙 慵懶',
   smug: '😼 得意',
+  drowsy: '😪 愛睏',
+  cozy: '🧋 悠閒',
+  curious: '🧐 好奇',
+  panicked: '💦 慌張',
+  proud: '🌟 得意',
 };
 
 export function ChatWindow() {
@@ -299,6 +304,14 @@ export function ChatWindow() {
     }
   };
 
+  const handlePreviewRoutine = async (activity: PetPreviewRoutineId) => {
+    try {
+      await window.companionAPI?.previewRoutine?.(activity);
+    } catch {
+      // ignore
+    }
+  };
+
   const agentGuides = buildAgentGuides(serverOrigin, integrationsDir);
   const activeGuide = agentGuides.find((g) => g.id === selectedGuide) ?? agentGuides[0];
 
@@ -468,6 +481,82 @@ export function ChatWindow() {
             )}
           </div>
 
+          {/* Behavior, Gaze & Routine Previews */}
+          <div
+            className="rounded-xl p-3 space-y-2.5"
+            style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.07)' }}
+          >
+            <div className="space-y-1.5">
+              <div className="font-medium text-slate-100">視線與自主活動</div>
+              <div className="text-[11px] text-slate-400">決定平時要自己到處看，還是持續跟隨滑鼠</div>
+              <div className="grid grid-cols-3 gap-1 pt-0.5">
+                {(
+                  [
+                    { id: 'auto', label: '自主為主' },
+                    { id: 'cursor', label: '跟隨滑鼠' },
+                    { id: 'autonomous', label: '純自主' },
+                  ] as Array<{ id: PetGazeMode; label: string }>
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => void handleUpdateSetting({ gazeMode: opt.id })}
+                    className={`px-2 py-1 rounded-lg text-[11px] font-medium transition cursor-pointer ${
+                      (settings.gazeMode ?? 'auto') === opt.id
+                        ? 'bg-violet-500/35 text-violet-100 border border-violet-400/40'
+                        : 'bg-white/6 text-slate-300 hover:bg-white/12 border border-transparent'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="h-px bg-white/8" />
+
+            <label className="flex items-center justify-between cursor-pointer">
+              <div>
+                <div className="font-medium text-slate-100">閒置日常動作</div>
+                <div className="text-[11px] text-slate-400">閒置時偶爾喝奶茶、滑手機；10 分愛睏、15 分打瞌睡</div>
+              </div>
+              <input
+                type="checkbox"
+                checked={settings.idleRoutinesEnabled !== false}
+                onChange={(e) => void handleUpdateSetting({ idleRoutinesEnabled: e.target.checked })}
+                className="accent-violet-500 w-4 h-4 cursor-pointer"
+              />
+            </label>
+
+            <div className="flex items-center gap-1 flex-wrap pt-0.5">
+              <span className="text-[10.5px] text-slate-400 mr-0.5 flex items-center gap-1">
+                <Play size={10} /> 日常預覽:
+              </span>
+              {(
+                [
+                  { id: 'milk_tea', label: '喝奶茶' },
+                  { id: 'phone', label: '滑手機' },
+                  { id: 'drowsy', label: '愛睏' },
+                  { id: 'nap', label: '打瞌睡' },
+                  { id: 'reset', label: '恢復正常' },
+                ] as Array<{ id: PetPreviewRoutineId; label: string }>
+              ).map((btn) => (
+                <button
+                  key={btn.id}
+                  type="button"
+                  onClick={() => void handlePreviewRoutine(btn.id)}
+                  className={`px-2 py-0.5 rounded-md text-[10.5px] cursor-pointer ${
+                    btn.id === 'reset'
+                      ? 'bg-white/8 hover:bg-emerald-500/30 text-slate-200'
+                      : 'bg-white/8 hover:bg-violet-500/30 text-slate-200'
+                  }`}
+                >
+                  {btn.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
           {/* Firefox Connection Status */}
           <div
             className="rounded-xl p-3 space-y-2"
@@ -581,6 +670,14 @@ export function ChatWindow() {
               <button
                 type="button"
                 disabled={testingAgent}
+                onClick={() => void handleTestAgentState('listening', 'curious', '正在專心聆聽你的需求…')}
+                className="px-2 py-0.5 rounded-md text-[10.5px] bg-white/8 hover:bg-sky-500/30 text-slate-200 cursor-pointer disabled:opacity-50"
+              >
+                聆聽
+              </button>
+              <button
+                type="button"
+                disabled={testingAgent}
                 onClick={() => void handleTestAgentState('thinking', 'focused', '正在思考架構與實作方案…')}
                 className="px-2 py-0.5 rounded-md text-[10.5px] bg-white/8 hover:bg-violet-500/30 text-slate-200 cursor-pointer disabled:opacity-50"
               >
@@ -597,7 +694,7 @@ export function ChatWindow() {
               <button
                 type="button"
                 disabled={testingAgent}
-                onClick={() => void handleTestAgentState('error', 'surprised', '偵測到錯誤，檢查日誌中！')}
+                onClick={() => void handleTestAgentState('error', 'panicked', '偵測到錯誤，檢查日誌中！')}
                 className="px-2 py-0.5 rounded-md text-[10.5px] bg-white/8 hover:bg-rose-500/30 text-slate-200 cursor-pointer disabled:opacity-50"
               >
                 報錯

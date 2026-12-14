@@ -46,8 +46,31 @@ body.pet-transparent-mode #root {
   }
 }
 
+@keyframes float-zzz {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 4px) scale(0.72) rotate(-6deg);
+  }
+  22% {
+    opacity: 0.95;
+    transform: translate(-35%, -14px) scale(1.0) rotate(4deg);
+  }
+  65% {
+    opacity: 0.85;
+    transform: translate(-60%, -38px) scale(1.12) rotate(-4deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-42%, -66px) scale(1.2) rotate(6deg);
+  }
+}
+
 .pet-particle {
   animation: float-up-fade 0.95s ease-out forwards;
+}
+
+.pet-particle-zzz {
+  animation: float-zzz 2.1s ease-out forwards;
 }
 
 /* Thin dark scrollbar for chat transcript */

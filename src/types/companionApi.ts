@@ -41,6 +41,8 @@ export interface ServerInfo {
   isPackaged?: boolean;
 }
 
+export type PetPreviewRoutineId = 'milk_tea' | 'phone' | 'drowsy' | 'nap' | 'stretch_yawn' | 'reset';
+
 export type CompanionPetEvent =
   | { type: 'chat:thinking'; message?: string }
   | { type: 'chat:reply'; reply: string; emotion: EmotionId; sessionTurns?: number }
@@ -49,7 +51,8 @@ export type CompanionPetEvent =
   | { type: 'chat:status'; status: SidecarStatus }
   | { type: 'agent:bubble'; text: string; state?: string; expression?: string; source?: string | null; durationMs?: number }
   | { type: 'agent:state'; agent: AgentSyncSnapshot }
-  | { type: 'settings:changed'; settings: PetUserSettings };
+  | { type: 'settings:changed'; settings: PetUserSettings }
+  | { type: 'pet:preview-routine'; activity: PetPreviewRoutineId };
 
 export type StandalonePetMainAction =
   | { type: 'lock-changed'; locked: boolean }
@@ -89,6 +92,7 @@ export interface CompanionWindowAPI {
   reloadCookies: () => Promise<SidecarStatus>;
   sendChat: (message: string) => Promise<ChatSendResult>;
   resetChat: () => Promise<{ ok: boolean }>;
+  previewRoutine: (activity: PetPreviewRoutineId) => Promise<boolean>;
   openExternalUrl: (url: string) => Promise<boolean>;
   onStatusChanged: (cb: (status: SidecarStatus) => void) => () => void;
   onSettingsChanged: (cb: (settings: PetUserSettings) => void) => () => void;

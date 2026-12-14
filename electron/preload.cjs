@@ -101,6 +101,9 @@ contextBridge.exposeInMainWorld('companionAPI', {
   resetChat() {
     return ipcRenderer.invoke('companion:reset-chat');
   },
+  previewRoutine(activity) {
+    return ipcRenderer.invoke('companion:preview-routine', String(activity || 'reset'));
+  },
   openExternalUrl(url) {
     return ipcRenderer.invoke('companion:open-external', String(url || ''));
   },

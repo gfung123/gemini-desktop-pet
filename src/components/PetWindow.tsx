@@ -27,6 +27,9 @@ import {
 } from '../pet/hitZones';
 import { DEFAULT_PET_SETTINGS, type PetUserSettings } from '../pet/petSettings';
 import type { EmotionId } from '../pet/emotionProtocol';
+import type { AgentSemanticState } from '../types/agentDriver';
+import { createAutonomousPetController } from '../pet/autonomousMotion';
+import { createPoseCrossfadeState, stepPoseCrossfade } from '../pet/poseCatalog';
 
 const DEFAULT_PHYSICS: PhysicsConfig = {
   enabled: true,
@@ -79,6 +82,7 @@ interface FloatingParticle {
   y: number;
   symbol: string;
   color: string;
+  variant?: 'default' | 'zzz';
 }
 
 interface SilentLipState {
@@ -111,7 +115,11 @@ export function PetWindow() {
   const speechRef = useRef<SpeechEngine>(new SpeechEngine());
   const agentDriverRef = useRef<AgentDriverEngine | null>(null);
   const rigRef = useRef<ParsedRigManifest | null>(null);
+  const availablePartIdsRef = useRef<ReadonlySet<string>>(new Set());
   const gestureRef = useRef(createPetGestureController());
+  const autonomousRef = useRef(createAutonomousPetController());
+  const poseFadeRef = useRef(createPoseCrossfadeState());
+  const agentSemanticStateRef = useRef<AgentSemanticState>('idle');
 
   const [loading, setLoading] = useState(true);
   const [hovered, setHovered] = useState(false);
@@ -161,6 +169,16 @@ export function PetWindow() {
   }>({
     params: {},
     untilMs: 0,
+    weight: 0,
+  });
+
+  const autoExpressionRef = useRef<{
+    id: EmotionId | null;
+    params: Partial<ParamValues>;
+    weight: number;
+  }>({
+    id: null,
+    params: {},
     weight: 0,
   });
 
@@ -215,16 +233,39 @@ export function PetWindow() {
     }, 1600);
   }, []);
 
-  const spawnParticle = useCallback((x: number, y: number, kind: 'heart' | 'star' | 'sparkle') => {
-    const id = ++particleSeqRef.current;
-    const symbol = kind === 'heart' ? '♡' : kind === 'star' ? '✦' : '✧';
-    const color = kind === 'heart' ? '#f472b6' : kind === 'star' ? '#facc15' : '#a78bfa';
-    const jitterX = (Math.random() - 0.5) * 26;
-    setParticles((prev) => [...prev.slice(-8), { id, x: x + jitterX, y, symbol, color }]);
-    window.setTimeout(() => {
-      setParticles((prev) => prev.filter((p) => p.id !== id));
-    }, 950);
-  }, []);
+  const spawnParticle = useCallback(
+    (x: number, y: number, kind: 'heart' | 'star' | 'sparkle' | 'zzz' | 'alert') => {
+      const id = ++particleSeqRef.current;
+      const symbol =
+        kind === 'heart'
+          ? '♡'
+          : kind === 'star'
+            ? '✦'
+            : kind === 'zzz'
+              ? 'Zzz'
+              : kind === 'alert'
+                ? '!'
+                : '✧';
+      const color =
+        kind === 'heart'
+          ? '#f472b6'
+          : kind === 'star'
+            ? '#facc15'
+            : kind === 'zzz'
+              ? '#c4b5fd'
+              : kind === 'alert'
+                ? '#fb7185'
+                : '#a78bfa';
+      const variant: 'default' | 'zzz' = kind === 'zzz' ? 'zzz' : 'default';
+      const ttlMs = kind === 'zzz' ? 2100 : 950;
+      const jitterX = (Math.random() - 0.5) * 26;
+      setParticles((prev) => [...prev.slice(-8), { id, x: x + jitterX, y, symbol, color, variant }]);
+      window.setTimeout(() => {
+        setParticles((prev) => prev.filter((p) => p.id !== id));
+      }, ttlMs);
+    },
+    []
+  );
 
   const triggerExpression = useCallback((emotionId: EmotionId | string, durationMs = 3600) => {
     expressionOverlayRef.current = {
@@ -295,6 +336,7 @@ export function PetWindow() {
         const parsed = parseRigManifest(raw, GEMINI_PACK.id);
         if (cancelled) return;
         rigRef.current = parsed;
+        availablePartIdsRef.current = new Set(parsed.parts.map((p) => p.id));
         await renderer.loadRig(parsed, GEMINI_PACK.render);
         if (!cancelled) {
           setLoading(false);
@@ -332,6 +374,12 @@ export function PetWindow() {
       }),
       onExpression: (expressionId) => {
         triggerExpression(expressionId, 4500);
+      },
+      onStateChange: (nextState) => {
+        agentSemanticStateRef.current = nextState;
+        if (nextState !== 'idle') {
+          autonomousRef.current.recordInteraction(performance.now());
+        }
       },
       onProps: () => {},
       onCharacter: () => {},
@@ -479,6 +527,7 @@ export function PetWindow() {
         return true;
       }
       if (action.type === 'headpat') {
+        autonomousRef.current.recordInteraction(now);
         headpatActiveRef.current = true;
         headpatSwayRef.current = Math.max(-1, Math.min(1, action.dx / 12));
         externalForceRef.current.impulseX = Math.max(-1.2, Math.min(1.2, action.dx * 0.045));
@@ -515,11 +564,13 @@ export function PetWindow() {
         return;
       }
       if (action.type === 'double-tap') {
+        autonomousRef.current.recordInteraction(performance.now());
         window.standalonePetAPI?.toggleChat();
         spawnParticle(clientX, clientY - 12, 'sparkle');
         return;
       }
       if (action.type === 'tap') {
+        autonomousRef.current.recordInteraction(performance.now());
         const rx = getZoneReaction(action.zone, 'tap', reactionCounterRef.current++);
         triggerExpression(rx.expressionId, 2800);
         externalForceRef.current.impulseX = rx.impulseX;
@@ -584,10 +635,12 @@ export function PetWindow() {
         settingsRef.current = ev.settings;
         if (!ev.settings.ttsEnabled) speechRef.current.stop();
       } else if (ev.type === 'chat:thinking') {
+        autonomousRef.current.recordInteraction(performance.now());
         chatThinkingRef.current = true;
         triggerExpression('focused', 12000);
         showBubble('思考中…', 12000);
       } else if (ev.type === 'chat:reply') {
+        autonomousRef.current.recordInteraction(performance.now());
         chatThinkingRef.current = false;
         triggerExpression(ev.emotion, 5200);
         const shortBubble =
@@ -595,19 +648,32 @@ export function PetWindow() {
         showBubble(shortBubble);
         triggerSpeechAndLipSync(ev.reply);
       } else if (ev.type === 'chat:auth-required') {
+        autonomousRef.current.recordInteraction(performance.now());
         chatThinkingRef.current = false;
         triggerExpression('shy', 3500);
         showBubble('請先在 Firefox 登入 Gemini 喔 ✨', 4200);
       } else if (ev.type === 'chat:error') {
+        autonomousRef.current.recordInteraction(performance.now());
         chatThinkingRef.current = false;
         triggerExpression('sleepy', 3000);
         showBubble('剛剛訊號有點飄，再跟我說一次好嗎？', 3600);
       } else if (ev.type === 'agent:state') {
+        const prevState = agentSemanticStateRef.current;
+        agentSemanticStateRef.current = ev.agent.state;
         setAgentStatus(ev.agent);
         if (ev.agent.state === 'idle') {
-          triggerExpression('default', 1200);
-        } else if (ev.agent.expression) {
-          triggerExpression(ev.agent.expression, 6000);
+          const doneExpr =
+            ev.agent.expression && ev.agent.expression !== 'default'
+              ? ev.agent.expression
+              : prevState !== 'idle'
+                ? 'proud'
+                : 'default';
+          triggerExpression(doneExpr, doneExpr === 'default' ? 1200 : 3200);
+        } else {
+          autonomousRef.current.recordInteraction(performance.now());
+          const holdMs = Math.max(8000, (ev.agent.ttlSec || 90) * 1000);
+          const expr = ev.agent.expression || (ev.agent.state === 'error' ? 'panicked' : 'focused');
+          triggerExpression(expr, holdMs);
         }
       } else if (ev.type === 'agent:bubble') {
         if (!ev.text) {
@@ -615,6 +681,14 @@ export function PetWindow() {
         } else {
           if (ev.expression) triggerExpression(ev.expression, ev.durationMs || 5000);
           showBubble(ev.text, ev.durationMs || 5000, ev.source ?? null);
+        }
+      } else if (ev.type === 'pet:preview-routine') {
+        autonomousRef.current.triggerPreview(ev.activity, performance.now(), 25);
+        if (ev.activity === 'reset') {
+          triggerExpression('default', 900);
+        } else {
+          // Clear temporary manual overlay so routine expression shows cleanly
+          expressionOverlayRef.current.untilMs = 0;
         }
       }
     });
@@ -648,31 +722,94 @@ export function PetWindow() {
       const working = createDefaultParams();
       let allowAutoBlink = true;
 
-      // 1. Cursor look-at
-      const cAlpha = 1 - Math.exp(-8.5 * dt);
-      cursorSmoothRef.current.x = lerp(cursorSmoothRef.current.x, cursorTargetRef.current.x, cAlpha);
-      cursorSmoothRef.current.y = lerp(cursorSmoothRef.current.y, cursorTargetRef.current.y, cAlpha);
+      // 1. Autonomous life & gaze controller (auto / cursor / autonomous)
+      const autoFrame = autonomousRef.current.sample({
+        dtSec: dt,
+        nowMs: now,
+        gazeMode: settingsRef.current.gazeMode ?? 'auto',
+        idleRoutinesEnabled: settingsRef.current.idleRoutinesEnabled !== false,
+        hovered: hoveredRef.current,
+        cursor: cursorTargetRef.current,
+        agentState: agentSemanticStateRef.current,
+        chatThinking: chatThinkingRef.current,
+        headpatActive: headpatActiveRef.current,
+      });
+      if (!autoFrame.allowAutoBlink) {
+        allowAutoBlink = false;
+      }
+
+      const cAlpha = 1 - Math.exp(-10 * dt);
+      cursorSmoothRef.current.x = lerp(cursorSmoothRef.current.x, autoFrame.gaze.x, cAlpha);
+      cursorSmoothRef.current.y = lerp(cursorSmoothRef.current.y, autoFrame.gaze.y, cAlpha);
       const cx = cursorSmoothRef.current.x;
       const cy = cursorSmoothRef.current.y;
 
-      working.ParamAngleX = cx * 24;
-      working.ParamAngleY = cy * 18;
-      working.ParamAngleZ = cx * -7.5;
-      working.ParamBodyAngleX = cx * 9.5;
-      working.ParamBodyAngleY = cy * 4.5;
-      working.ParamBodyAngleZ = cx * -5.5;
-      working.ParamEyeBallX = cx * 0.88;
-      working.ParamEyeBallY = cy * 0.75;
-      working.ParamArmL = -cx * 0.14 + cy * 0.08;
-      working.ParamArmR = cx * 0.14 + cy * 0.08;
+      working.ParamAngleX = cx * 22;
+      working.ParamAngleY = cy * 16;
+      working.ParamAngleZ = cx * -6.5;
+      working.ParamBodyAngleX = cx * 8.5;
+      working.ParamBodyAngleY = cy * 4.0;
+      working.ParamBodyAngleZ = cx * -4.8;
+      working.ParamEyeBallX = cx * 0.85;
+      working.ParamEyeBallY = cy * 0.72;
+      working.ParamArmL = -cx * 0.12 + cy * 0.06;
+      working.ParamArmR = cx * 0.12 + cy * 0.06;
 
-      // 2. Chat thinking gentle head sway
-      if (chatThinkingRef.current) {
-        const t = now * 0.0022;
-        working.ParamAngleZ += Math.sin(t) * 6.5;
-        working.ParamAngleY += Math.cos(t * 0.7) * 4.0;
-        working.ParamEyeBallX = Math.sin(t * 0.9) * 0.55;
-        working.ParamEyeBallY = 0.35;
+      // 2. Smooth autonomous routine expression layer (drowsy / nap / milk_tea / phone)
+      const autoExpr = autoExpressionRef.current;
+      if (autoFrame.expressionId) {
+        if (autoExpr.id !== autoFrame.expressionId) {
+          autoExpr.id = autoFrame.expressionId;
+          autoExpr.params = getExpressionParams(autoFrame.expressionId);
+        }
+        autoExpr.weight = lerp(autoExpr.weight, 1, 1 - Math.exp(-6.5 * dt));
+      } else {
+        autoExpr.weight = lerp(autoExpr.weight, 0, 1 - Math.exp(-7.5 * dt));
+        if (autoExpr.weight <= 0.01) {
+          autoExpr.id = null;
+          autoExpr.weight = 0;
+        }
+      }
+      if (autoExpr.weight > 0.01) {
+        for (const [key, val] of Object.entries(autoExpr.params)) {
+          if (typeof val !== 'number') continue;
+          const pid = key as ParamId;
+          working[pid] = lerp(working[pid], val, autoExpr.weight);
+        }
+        if ((autoExpr.params.ParamEyeLOpen ?? 1) < 0.25 && (autoExpr.params.ParamEyeROpen ?? 1) < 0.25) {
+          allowAutoBlink = false;
+        }
+      }
+
+      // 2b. Procedural micro-motions for active autonomous routine / ambient life
+      for (const [key, offset] of Object.entries(autoFrame.paramOffsets)) {
+        if (typeof offset !== 'number' || !Number.isFinite(offset)) continue;
+        const pid = key as ParamId;
+        if (pid === 'ParamBreath') {
+          working[pid] = offset;
+        } else {
+          working[pid] += offset;
+        }
+      }
+      working.ParamEyeLOpen = Math.max(0, Math.min(1.25, working.ParamEyeLOpen));
+      working.ParamEyeROpen = Math.max(0, Math.min(1.25, working.ParamEyeROpen));
+      working.ParamMouthOpenY = Math.max(0, Math.min(1, working.ParamMouthOpenY));
+      working.ParamMouthPucker = Math.max(0, Math.min(1, working.ParamMouthPucker));
+      working.ParamMouthFunnel = Math.max(0, Math.min(1, working.ParamMouthFunnel));
+
+      // 2c. Pose/prop layer crossfade (work / error / think / nap / milk_tea / phone)
+      const partUpdates = stepPoseCrossfade(
+        poseFadeRef.current,
+        autoFrame.pose,
+        dt,
+        availablePartIdsRef.current
+      );
+      rendererRef.current?.updatePartState(partUpdates);
+
+      if (autoFrame.particleHint) {
+        const cw = canvasRef.current?.clientWidth ?? 340;
+        const ch = canvasRef.current?.clientHeight ?? 460;
+        spawnParticle(cw * 0.64, ch * 0.22, autoFrame.particleHint);
       }
 
       // 3. Headpat continuous sway & cute squash
@@ -762,7 +899,7 @@ export function PetWindow() {
 
     rafId = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(rafId);
-  }, []);
+  }, [spawnParticle]);
 
   // Pointer interactions: Ctrl+Click lock, headpat rubbing, zone tap, double-tap chat, window drag
   const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -797,6 +934,7 @@ export function PetWindow() {
         : 'body';
 
     const now = performance.now();
+    autonomousRef.current.recordInteraction(now);
     gestureDownAtRef.current = now;
     lastPointerMoveAtRef.current = now;
     cancelHoverHide();
@@ -932,7 +1070,7 @@ export function PetWindow() {
       {particles.map((p) => (
         <span
           key={p.id}
-          className="pet-particle fixed z-30 pointer-events-none text-lg font-bold drop-shadow"
+          className={`${p.variant === 'zzz' ? 'pet-particle-zzz text-sm tracking-wide' : 'pet-particle text-lg'} fixed z-30 pointer-events-none font-bold drop-shadow`}
           style={{ left: p.x, top: p.y, color: p.color }}
         >
           {p.symbol}
