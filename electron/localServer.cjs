@@ -25,14 +25,28 @@ const MIME_TYPES = {
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', '::1']);
 const WS_OPEN = 1;
 const VALID_AGENT_STATES = new Set(['idle', 'listening', 'thinking', 'speaking', 'working', 'error']);
-const VALID_EXPRESSIONS = new Set(['default', 'happy', 'focused', 'amused', 'sleepy', 'shy', 'surprised', 'smug']);
+const VALID_EXPRESSIONS = new Set([
+  'default',
+  'happy',
+  'focused',
+  'amused',
+  'sleepy',
+  'shy',
+  'surprised',
+  'smug',
+  'drowsy',
+  'cozy',
+  'curious',
+  'panicked',
+  'proud',
+]);
 const DEFAULT_EXPRESSION_BY_STATE = Object.freeze({
   idle: 'default',
-  listening: 'default',
+  listening: 'curious',
   thinking: 'focused',
   speaking: 'happy',
   working: 'focused',
-  error: 'surprised',
+  error: 'panicked',
 });
 const DEFAULT_AGENT_TTL_SEC = 90;
 const MAX_AGENT_TTL_SEC = 3600;
@@ -562,6 +576,22 @@ function createLocalServer(options) {
         const role = reqUrl.searchParams.get('role') === 'studio' ? 'studio' : 'pet';
         const entry = { id, role, ws, capabilities: null };
         wsClients.set(id, entry);
+        if (agentState.state !== 'idle' && ws.readyState === WS_OPEN) {
+          try {
+            ws.send(
+              JSON.stringify({
+                type: 'state',
+                requestId: `hydrate_${crypto.randomUUID().slice(0, 8)}`,
+                payload: {
+                  state: agentState.state,
+                  expression: agentState.expression,
+                },
+              })
+            );
+          } catch {
+            // ignore
+          }
+        }
         ws.on('message', (raw) => {
           try {
             const msg = JSON.parse(raw.toString('utf8'));

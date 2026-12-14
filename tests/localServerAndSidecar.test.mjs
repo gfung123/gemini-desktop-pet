@@ -12,6 +12,7 @@ const require = createRequire(import.meta.url);
 const { createSettingsStore } = require('../electron/settingsStore.cjs');
 const { createSidecarManager } = require('../electron/sidecarManager.cjs');
 const { createLocalServer } = require('../electron/localServer.cjs');
+const { applyWin32FramelessStyle } = require('../electron/win32Frameless.cjs');
 
 test('settingsStore loads defaults, merges partial patches, and persists to disk', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-pet-settings-'));
@@ -31,6 +32,27 @@ test('settingsStore loads defaults, merges partial patches, and persists to disk
     const reloaded = createSettingsStore(file).load();
     assert.equal(reloaded.openAtLogin, true);
     assert.equal(reloaded.ttsRate, 1.2);
+    assert.equal(reloaded.gazeMode, 'auto');
+    assert.equal(reloaded.idleRoutinesEnabled, true);
+
+    // Legacy settings.json missing gazeMode/idleRoutinesEnabled + invalid gazeMode sanitization
+    fs.writeFileSync(
+      file,
+      JSON.stringify({ openAtLogin: false, ttsEnabled: true, ttsRate: 1.15, gazeMode: 'bogus', systemPrompt: 'custom' }),
+      'utf8'
+    );
+    const migrated = createSettingsStore(file).load();
+    assert.equal(migrated.gazeMode, 'auto');
+    assert.equal(migrated.idleRoutinesEnabled, true);
+    assert.equal(migrated.ttsRate, 1.15);
+    assert.equal(migrated.systemPrompt, 'custom');
+
+    // Valid gazeMode and idleRoutinesEnabled persist
+    const store2 = createSettingsStore(file);
+    store2.save({ gazeMode: 'autonomous', idleRoutinesEnabled: false });
+    const reloaded2 = createSettingsStore(file).load();
+    assert.equal(reloaded2.gazeMode, 'autonomous');
+    assert.equal(reloaded2.idleRoutinesEnabled, false);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
@@ -142,6 +164,38 @@ test('localServer proxies chat with pet events and relays agent state over WS wi
     await new Promise((r) => setTimeout(r, 40));
     assert.ok(wsMessages.some((m) => m.type === 'state' && m.payload.state === 'working'));
     assert.ok(petEvents.some((e) => e.type === 'agent:bubble' && e.text === '編譯中…'));
+
+    // 3b. Default expressions for error (panicked) and listening (curious)
+    const errStateRes = await fetch(`${origin}/api/agent/state`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ state: 'error' }),
+    });
+    assert.equal(errStateRes.status, 200);
+    assert.equal((await errStateRes.json()).agent.expression, 'panicked');
+
+    const listenStateRes = await fetch(`${origin}/api/agent/state`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ state: 'listening' }),
+    });
+    assert.equal(listenStateRes.status, 200);
+    assert.equal((await listenStateRes.json()).agent.expression, 'curious');
+
+    // 3c. Late-connecting WS client immediately receives current non-idle agent state
+    const lateWs = new WebSocket(`ws://127.0.0.1:${port}/ws/agent-driver?role=pet`);
+    const lateMsgs = [];
+    lateWs.on('message', (buf) => lateMsgs.push(JSON.parse(buf.toString('utf8'))));
+    await new Promise((resolve, reject) => {
+      lateWs.once('open', resolve);
+      lateWs.once('error', reject);
+    });
+    await new Promise((r) => setTimeout(r, 40));
+    assert.ok(
+      lateMsgs.some((m) => m.type === 'state' && m.payload.state === 'listening' && m.payload.expression === 'curious'),
+      'Late-connecting WS pet must hydrate current active agent state'
+    );
+    lateWs.close();
 
     // 4. Non-loopback Origin is rejected with 403
     const evilRes = await new Promise((resolve, reject) => {
@@ -340,4 +394,65 @@ test('firefoxLauncher resolves installed Firefox executable path', () => {
     existsSync: () => false,
   });
   assert.equal(missing, null);
+});
+
+test('win32Frameless strips caption/border styles without disabling DWM NC rendering and main.cjs avoids setShape', () => {
+  const dwmCalls = [];
+  let styleVal = 0x14cf0000; // WS_VISIBLE | WS_CLIPSIBLINGS | WS_CAPTION | WS_THICKFRAME | WS_SYSMENU
+  let exStyleVal = 0x00040008; // WS_EX_APPWINDOW | WS_EX_TOPMOST
+  let setWindowPosCalls = 0;
+
+  const mockWin32 = {
+    GetWindowLongW: (_hwnd, idx) => (idx === -16 ? styleVal : exStyleVal),
+    SetWindowLongW: (_hwnd, idx, val) => {
+      if (idx === -16) styleVal = val >>> 0;
+      else exStyleVal = val >>> 0;
+      return 0;
+    },
+    DwmSetWindowAttribute: (_hwnd, attr, val) => {
+      dwmCalls.push({ attr, val });
+      return 0;
+    },
+    SetWindowPos: () => {
+      setWindowPosCalls += 1;
+      return true;
+    },
+  };
+
+  const fakeBuf = Buffer.alloc(8);
+  fakeBuf.writeBigUInt64LE(0x123456n, 0);
+  const mockWin = {
+    isDestroyed: () => false,
+    getNativeWindowHandle: () => fakeBuf,
+  };
+
+  const changed = applyWin32FramelessStyle(mockWin32, mockWin, true);
+  assert.equal(changed, true);
+  assert.equal((styleVal & 0x00cf0000) >>> 0, 0, 'All caption/border/frame style bits must be stripped');
+  assert.equal((styleVal & 0x80000000) >>> 0, 0x80000000, 'WS_POPUP must be set');
+  assert.equal((exStyleVal & 0x00040000) >>> 0, 0, 'WS_EX_APPWINDOW must be cleared');
+  assert.equal((exStyleVal & 0x08000080) >>> 0, 0x08000080, 'WS_EX_TOOLWINDOW and WS_EX_NOACTIVATE must be set');
+  assert.equal(dwmCalls.some((c) => c.attr === 2), false, 'Must NEVER set DWMNCRP_DISABLED (attr 2) which triggers classic GDI title bar');
+  assert.equal(dwmCalls.some((c) => c.attr === 33), true, 'Should disable DWM rounded corners (attr 33)');
+  assert.equal(dwmCalls.some((c) => c.attr === 34), true, 'Should set DWM border color none (attr 34)');
+  assert.equal(setWindowPosCalls, 1);
+
+  // Second call when already clean with forceDwm=false should be a no-op
+  const changedAgain = applyWin32FramelessStyle(mockWin32, mockWin, false);
+  assert.equal(changedAgain, false);
+  assert.equal(setWindowPosCalls, 1);
+
+  // main.cjs must not call setShape / applyWindowShape, petWin must use empty title and omit backgroundMaterial
+  const mainSrc = fs.readFileSync(path.join(import.meta.dirname, '..', 'electron', 'main.cjs'), 'utf8');
+  assert.equal(mainSrc.includes('.setShape('), false, 'main.cjs must not call setShape on Win32 frameless transparent window');
+  assert.equal(mainSrc.includes('applyWindowShape'), false, 'main.cjs must not contain dangling applyWindowShape calls');
+  assert.ok(/petWin\s*=\s*new BrowserWindow\([\s\S]*?title:\s*''/.test(mainSrc), 'petWin should use empty title string');
+  const petWinBlock = mainSrc.match(/petWin\s*=\s*new BrowserWindow\(\{[\s\S]*?\}\);/)?.[0] || '';
+  assert.equal(petWinBlock.includes('backgroundMaterial'), false, 'petWin should not pass backgroundMaterial on transparent frameless window');
+
+  // Electron version must include the #47386/#48378 frameless transparent titlebar fixes (not 35.5-35.7)
+  const pkg = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', 'package.json'), 'utf8'));
+  const electronSpec = String(pkg.devDependencies?.electron || '');
+  const major = Number((electronSpec.match(/(\d+)\./) || [])[1] || 0);
+  assert.ok(major >= 38, `Electron major version must be >= 38 to avoid Win32 transparent titlebar regression #46882 (got ${electronSpec})`);
 });

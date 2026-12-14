@@ -2,6 +2,7 @@ node_modules/
 dist/
 release/
 .superpowers/
+tmp/
 sidecar/.venv/
 sidecar/build/
 sidecar/dist/

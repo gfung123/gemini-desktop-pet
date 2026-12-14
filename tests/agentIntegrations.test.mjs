@@ -25,6 +25,13 @@ test('mapHookPayloadToPetState maps Claude Code, Codex, Codex notify, and Antigr
   assert.ok(claudeTool.payload.bubbleText.includes('PetWindow.tsx'));
   assert.equal(claudeTool.stdout, null);
 
+  const claudeErr = mapHookPayloadToPetState('claude', {
+    hook_event_name: 'PostToolUseFailure',
+    tool_name: 'Bash',
+  });
+  assert.equal(claudeErr.payload.state, 'error');
+  assert.equal(claudeErr.payload.expression, 'panicked');
+
   const claudeStop = mapHookPayloadToPetState('claude', { hook_event_name: 'Stop' });
   assert.equal(claudeStop.payload.state, 'idle');
   assert.equal(claudeStop.payload.expression, 'happy');
@@ -57,12 +64,21 @@ test('mapHookPayloadToPetState maps Claude Code, Codex, Codex notify, and Antigr
   assert.equal(agyPreTool.payload.source, 'Antigravity');
   assert.deepEqual(agyPreTool.stdout, { decision: 'allow' });
 
+  const agyToolErr = mapHookPayloadToPetState('antigravity', {
+    hookEventName: 'PostToolUse',
+    toolCall: { name: 'run_command' },
+    error: 'exit 1',
+  });
+  assert.equal(agyToolErr.payload.state, 'error');
+  assert.equal(agyToolErr.payload.expression, 'panicked');
+
   const agyStopErr = mapHookPayloadToPetState('antigravity', {
     hookEventName: 'Stop',
     terminationReason: 'ERROR',
     error: 'Timeout',
   });
   assert.equal(agyStopErr.payload.state, 'error');
+  assert.equal(agyStopErr.payload.expression, 'panicked');
   assert.deepEqual(agyStopErr.stdout, { decision: 'stop' });
 
   const agyStopOk = mapHookPayloadToPetState('antigravity', {

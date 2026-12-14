@@ -7,6 +7,11 @@ export const VALID_EMOTIONS = [
   'shy',
   'surprised',
   'smug',
+  'drowsy',
+  'cozy',
+  'curious',
+  'panicked',
+  'proud',
 ] as const;
 
 export type EmotionId = (typeof VALID_EMOTIONS)[number];
@@ -23,7 +28,7 @@ export const DEFAULT_SYSTEM_PROMPT = `你是「Gemini」，一位居住在用戶
 每則回覆的最開頭必須加上剛好一個情緒標籤，格式如下（不要加程式碼區塊或額外括號）：
 [emotion:happy] 你的回覆內容
 
-可用情緒標籤僅限：default、happy、focused、amused、sleepy、shy、surprised、smug。`;
+可用情緒標籤僅限：default、happy、focused、amused、sleepy、shy、surprised、smug、drowsy、cozy、curious、panicked、proud。`;
 
 export function parseEmotionTag(raw: string): { emotion: EmotionId; text: string } {
   let text = (raw ?? '').trim();

@@ -29,6 +29,12 @@ import {
   resolveStarryEyeGazeX,
   resolveStarryEyeGazeY,
 } from './eyeGazeConfig';
+import {
+  classifySpecialPartKind,
+  computeChinCoupledArmOffset,
+  computeChinCoupledArmWeight,
+  computeHandPropMotion,
+} from './partRoleClassifier';
 
 const enum PartRole {
   BODY_INNER = 0,
@@ -171,6 +177,7 @@ interface LoadedPart {
   isTailGlow: boolean;
   isSkirtPanel: boolean;
   isSkirtRibbon: boolean;
+  isChinCoupledArm: boolean;
   hashPhase: number; // [-1, 1] deterministic phase offset for multi-strand hair/panels
   rootX: number; // Resolved canvas-pixel pivot X
   rootY: number; // Resolved canvas-pixel pivot Y
@@ -390,15 +397,19 @@ function classifyPartRole(meta: Live2DPartMeta): {
   const id = meta.id;
   let sideSign = detectSideSign(id);
 
-  // 0. Declarative interactive props (prop_*)
-  if (id.startsWith('prop_')) {
-    if (id.includes('hat') || id.includes('helmet')) {
-      return { role: PartRole.PROP_HEAD, sideSign: 0, isExactId: true };
-    }
-    if (id.includes('rice') || id.includes('basin') || id.includes('hand')) {
-      return { role: PartRole.PROP_HAND, sideSign, isExactId: false };
-    }
+  // 0. Declarative interactive props (prop_*) and face FX (fx_sweat*, fx_face_*)
+  const specialKind = classifySpecialPartKind(id);
+  if (specialKind === 'prop_head') {
+    return { role: PartRole.PROP_HEAD, sideSign: 0, isExactId: true };
+  }
+  if (specialKind === 'prop_hand') {
+    return { role: PartRole.PROP_HAND, sideSign, isExactId: false };
+  }
+  if (specialKind === 'prop_float') {
     return { role: PartRole.PROP_FLOAT, sideSign, isExactId: false };
+  }
+  if (specialKind === 'face_fx') {
+    return { role: PartRole.FACE_EXTRA, sideSign, isExactId: false };
   }
 
   // 1. Eyes (exact + prefix sub-parts including eye_L/R_iris_glow)
@@ -1243,6 +1254,7 @@ export class Live2DWebGLRenderer {
           isTailGlow: meta.id.includes('whale_tail_glow'),
           isSkirtPanel: meta.id.startsWith('skirt_panel_'),
           isSkirtRibbon: meta.id.startsWith('skirt_ribbon_'),
+          isChinCoupledArm: classifySpecialPartKind(meta.id) === 'arm_chin_coupled',
           hashPhase: classified.isExactId ? 0 : hashIdToPhase(meta.id),
           rootX,
           rootY,
@@ -2046,9 +2058,19 @@ export class Live2DWebGLRenderer {
           const shUw = shUwRaw < 0 ? 0 : shUwRaw > 1.05 ? 1.05 : shUwRaw;
           const shRollW = 0.32 + 0.68 * shUw;
           const shRoll = bzRad * 0.52 * (shRollW < 1 ? shRollW : 1);
-          this.rotate2DInPlace(armLocalX, armLocalY, 0, 0, shRoll);
-          x = liveShX + this.tmpX;
-          y = liveShY + this.tmpY;
+          let finalArmRot = shRoll;
+          let chinDx = 0;
+          let chinDy = 0;
+          if (part.isChinCoupledArm) {
+            const chinV = computeChinCoupledArmWeight(by0, armShY, b.y);
+            const chin = computeChinCoupledArmOffset(ax, ay, azRad, chinV);
+            chinDx = chin.dx;
+            chinDy = chin.dy;
+            finalArmRot += chin.extraRotRad;
+          }
+          this.rotate2DInPlace(armLocalX, armLocalY, 0, 0, finalArmRot);
+          x = liveShX + this.tmpX + chinDx;
+          y = liveShY + this.tmpY + chinDy;
           break;
         }
         case PartRole.LOWER_BODY: {
@@ -2511,15 +2533,53 @@ export class Live2DWebGLRenderer {
           break;
         }
         case PartRole.PROP_HAND: {
-          // Held props (steaming rice bowl, stainless-steel rice basin) follow arm sway + breathing bob
-          const isRightHand = rootX < this.fHeadBase0X;
-          const armSwing = isRightHand ? p.ParamArmR : p.ParamArmL;
-          const bob = Math.sin(timeSec * 2.2 + part.hashPhase * 3.1) * 3.4 - this.fBreath * 3.2;
-          const sway = Math.cos(timeSec * 1.5 + part.hashPhase * 2.4) * 2.2 + p.ParamRibbonSway * 5.0;
-          this.rotate2DInPlace(x, y, rootX, rootY, armSwing * 0.14 + Math.sin(timeSec * 1.8 + part.hashPhase * 3.0) * 0.028);
-          this.evalBodyPointInPlace(this.tmpX + sway + armSwing * 10, this.tmpY + bob - Math.abs(armSwing) * 4, 0.45, true);
-          x = this.tmpX;
-          y = this.tmpY;
+          // Held props (milk tea cup, smartphone, nap pillow) track their holding arm(s) with matching parallax & sign
+          const propMotion = computeHandPropMotion({
+            rootX,
+            headCenterX: this.fHeadBase0X,
+            armL: p.ParamArmL,
+            armR: p.ParamArmR,
+            breath,
+            skirtSway: p.ParamSkirtSway,
+            bodyZRad: bzRad,
+          });
+          const pivotX =
+            propMotion.side === 'left' && anchors.hasArmL
+              ? anchors.armLRootX
+              : propMotion.side === 'right' && anchors.hasArmR
+                ? anchors.armRRootX
+                : rootX;
+          const pivotY =
+            propMotion.side === 'left' && anchors.hasArmL
+              ? anchors.armLRootY
+              : propMotion.side === 'right' && anchors.hasArmR
+                ? anchors.armRRootY
+                : rootY;
+          this.rotate2DInPlace(x, y, pivotX, pivotY, propMotion.rotRad);
+          if (propMotion.side !== 'center') {
+            // Match PartRole.ARM_LIMB exact rigid shoulder transform so single-hand cup/prop stays welded to the hand
+            const propLocalX = this.tmpX - pivotX;
+            const propLocalY = this.tmpY - pivotY;
+            this.evalBodyPointInPlace(pivotX, pivotY, 1.0, true);
+            const liveShX = this.tmpX;
+            const liveShY = this.tmpY;
+            const shUwRaw = (this.fBodyPivotY - pivotY) / this.fUpperSpan;
+            const shUw = shUwRaw < 0 ? 0 : shUwRaw > 1.05 ? 1.05 : shUwRaw;
+            const shRollW = 0.32 + 0.68 * shUw;
+            const shRoll = bzRad * 0.52 * (shRollW < 1 ? shRollW : 1);
+            this.rotate2DInPlace(propLocalX, propLocalY, 0, 0, shRoll);
+            x = liveShX + this.tmpX;
+            y = liveShY + this.tmpY;
+          } else {
+            this.evalBodyPointInPlace(
+              this.tmpX + propMotion.dx,
+              this.tmpY + propMotion.dy,
+              propMotion.depthParallax,
+              true
+            );
+            x = this.tmpX;
+            y = this.tmpY;
+          }
           break;
         }
         case PartRole.PROP_FLOAT: {

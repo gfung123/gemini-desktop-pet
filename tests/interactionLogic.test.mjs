@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { classifyPetZone, createPetGestureController, getZoneReaction, shouldSubmitChatEnter } from '../src/pet/hitZones.ts';
-import { parseEmotionTag, DEFAULT_SYSTEM_PROMPT } from '../src/pet/emotionProtocol.ts';
+import { parseEmotionTag, DEFAULT_SYSTEM_PROMPT, VALID_EMOTIONS } from '../src/pet/emotionProtocol.ts';
+import { EXPRESSION_PRESETS } from '../src/types/live2d.ts';
 
 const require = createRequire(import.meta.url);
 const { computeChatDockBounds } = require('../electron/petBounds.cjs');
@@ -103,6 +104,38 @@ test('parseEmotionTag handles valid, whitespace, unknown, missing, and fenced re
     text: '哇！',
   });
   assert.ok(DEFAULT_SYSTEM_PROMPT.includes('[emotion:'));
+});
+
+test('EXPRESSION_PRESETS and parseEmotionTag support all 13 expressions including new moods', () => {
+  const expected = [
+    'default',
+    'happy',
+    'focused',
+    'amused',
+    'sleepy',
+    'shy',
+    'surprised',
+    'smug',
+    'drowsy',
+    'cozy',
+    'curious',
+    'panicked',
+    'proud',
+  ];
+  assert.deepEqual([...VALID_EMOTIONS], expected);
+  const presetIds = EXPRESSION_PRESETS.map((p) => p.id);
+  for (const id of expected) {
+    assert.ok(presetIds.includes(id), `Missing expression preset: ${id}`);
+    assert.equal(parseEmotionTag(`[emotion:${id}] 測試`).emotion, id);
+  }
+  const cozy = EXPRESSION_PRESETS.find((p) => p.id === 'cozy');
+  assert.equal(cozy.params.ParamEyeLOpen, 0, 'cozy must use clean closed smiling eyes (no eye ghosting)');
+  assert.equal(cozy.params.ParamEyeROpen, 0);
+  assert.ok(cozy.params.ParamEyeLSmile >= 0.95 && cozy.params.ParamEyeRSmile >= 0.95);
+
+  const drowsy = EXPRESSION_PRESETS.find((p) => p.id === 'drowsy');
+  assert.ok(drowsy.params.ParamEyeLOpen >= 0.42, 'drowsy base eyes must stay cleanly above 0.32 closed-eye blend band');
+  assert.ok(drowsy.params.ParamEyeROpen >= 0.42);
 });
 
 test('computeChatDockBounds flips sides and clamps on multi-monitor negative-X displays', () => {
