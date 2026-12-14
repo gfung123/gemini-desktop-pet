@@ -40,7 +40,7 @@ export const POSE_CATALOG: Record<PetPoseId, PoseDefinition> = {
   milk_tea: {
     id: 'milk_tea',
     hideParts: ['arm_L'],
-    showParts: ['prop_milk_tea', 'arm_L_milk_tea'],
+    showParts: ['arm_L_milk_tea'],
   },
   phone: {
     id: 'phone',
@@ -60,7 +60,6 @@ export const ALL_POSE_LAYER_IDS: readonly string[] = [
   'prop_nap_pillow',
   'arm_L_nap',
   'arm_R_nap',
-  'prop_milk_tea',
   'arm_L_milk_tea',
   'prop_phone',
   'arm_L_phone',

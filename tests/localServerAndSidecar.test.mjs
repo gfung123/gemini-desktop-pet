@@ -12,6 +12,7 @@ const require = createRequire(import.meta.url);
 const { createSettingsStore } = require('../electron/settingsStore.cjs');
 const { createSidecarManager } = require('../electron/sidecarManager.cjs');
 const { createLocalServer } = require('../electron/localServer.cjs');
+const { applyWin32FramelessStyle } = require('../electron/win32Frameless.cjs');
 
 test('settingsStore loads defaults, merges partial patches, and persists to disk', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-pet-settings-'));
@@ -393,4 +394,56 @@ test('firefoxLauncher resolves installed Firefox executable path', () => {
     existsSync: () => false,
   });
   assert.equal(missing, null);
+});
+
+test('win32Frameless strips caption/border styles without disabling DWM NC rendering and main.cjs avoids setShape', () => {
+  const dwmCalls = [];
+  let styleVal = 0x14cf0000; // WS_VISIBLE | WS_CLIPSIBLINGS | WS_CAPTION | WS_THICKFRAME | WS_SYSMENU
+  let exStyleVal = 0x00040008; // WS_EX_APPWINDOW | WS_EX_TOPMOST
+  let setWindowPosCalls = 0;
+
+  const mockWin32 = {
+    GetWindowLongW: (_hwnd, idx) => (idx === -16 ? styleVal : exStyleVal),
+    SetWindowLongW: (_hwnd, idx, val) => {
+      if (idx === -16) styleVal = val >>> 0;
+      else exStyleVal = val >>> 0;
+      return 0;
+    },
+    DwmSetWindowAttribute: (_hwnd, attr, val) => {
+      dwmCalls.push({ attr, val });
+      return 0;
+    },
+    SetWindowPos: () => {
+      setWindowPosCalls += 1;
+      return true;
+    },
+  };
+
+  const fakeBuf = Buffer.alloc(8);
+  fakeBuf.writeBigUInt64LE(0x123456n, 0);
+  const mockWin = {
+    isDestroyed: () => false,
+    getNativeWindowHandle: () => fakeBuf,
+  };
+
+  const changed = applyWin32FramelessStyle(mockWin32, mockWin, true);
+  assert.equal(changed, true);
+  assert.equal((styleVal & 0x00cf0000) >>> 0, 0, 'All caption/border/frame style bits must be stripped');
+  assert.equal((styleVal & 0x80000000) >>> 0, 0x80000000, 'WS_POPUP must be set');
+  assert.equal((exStyleVal & 0x00040000) >>> 0, 0, 'WS_EX_APPWINDOW must be cleared');
+  assert.equal((exStyleVal & 0x08000080) >>> 0, 0x08000080, 'WS_EX_TOOLWINDOW and WS_EX_NOACTIVATE must be set');
+  assert.equal(dwmCalls.some((c) => c.attr === 2), false, 'Must NEVER set DWMNCRP_DISABLED (attr 2) which triggers classic GDI title bar');
+  assert.equal(dwmCalls.some((c) => c.attr === 33), true, 'Should disable DWM rounded corners (attr 33)');
+  assert.equal(dwmCalls.some((c) => c.attr === 34), true, 'Should set DWM border color none (attr 34)');
+  assert.equal(setWindowPosCalls, 1);
+
+  // Second call when already clean with forceDwm=false should be a no-op
+  const changedAgain = applyWin32FramelessStyle(mockWin32, mockWin, false);
+  assert.equal(changedAgain, false);
+  assert.equal(setWindowPosCalls, 1);
+
+  // main.cjs must not call setShape (Win32 SetWindowRgn forces classic caption fallback) and petWin title must be empty
+  const mainSrc = fs.readFileSync(path.join(import.meta.dirname, '..', 'electron', 'main.cjs'), 'utf8');
+  assert.equal(mainSrc.includes('.setShape('), false, 'main.cjs must not call setShape on Win32 frameless transparent window');
+  assert.ok(/petWin\s*=\s*new BrowserWindow\([\s\S]*?title:\s*''/.test(mainSrc), 'petWin should use empty title string');
 });

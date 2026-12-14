@@ -243,36 +243,19 @@ const POSE_JOBS = [
     },
     layers: [
       {
-        file: 'raw_arm_L_milk_tea.png',
-        prompt: `From the pose reference image, isolate ONLY her raised left arm (viewer's RIGHT side) from shoulder seam to hand supporting the cup, including ${SLEEVE_STYLE} and palm/fingers. Completely erase the milk tea cup and straw, and completely erase her head, hair, torso, right arm, skirt, legs, and tail. ${ISOLATE_CLAUSE}`,
+        file: 'raw_arm_L_milk_tea_unified.png',
+        prompt: `From the pose reference image, isolate TOGETHER AS ONE SINGLE CONNECTED ELEMENT her raised left arm (viewer's RIGHT side from shoulder seam, ${SLEEVE_STYLE}, hand and fingers) AND the COMPLETE full bubble milk tea cup with straw held firmly in her fingers—keeping the exact finger wrap around the cup, the rich creamy caramel milk tea, dark tapioca boba pearls, purple starry dome lid, and striped straw intact. Completely erase her head, face, hair, torso, right arm, skirt, legs, and tail. ${ISOLATE_CLAUSE}`,
         outputs: [
           {
             id: 'arm_L_milk_tea',
             split: 'full',
-            name: 'Left Arm (Holding Milk Tea)',
-            nameZh: '左手（捧珍珠奶茶）',
+            name: 'Left Arm Holding Bubble Milk Tea (Unified)',
+            nameZh: '左手捧珍珠奶茶（手杯合一）',
             group: 'body',
-            zIndex: 58,
-            pivot: [502, 505],
-            meshCols: 10,
-            meshRows: 12,
-          },
-        ],
-      },
-      {
-        file: 'raw_prop_milk_tea.png',
-        prompt: `From the pose reference image, isolate ONLY the COMPLETE full bubble milk tea cup (90% full rich creamy caramel milk tea, generous dark tapioca boba pearls at the bottom, complete rounded cup bottom, pastel purple starry dome lid, and striped straw) with clean unbroken anime lineart all around the cup. Completely erase the character, her hand, fingers, sleeve, arm, hair, and torso. ${ISOLATE_CLAUSE}`,
-        outputs: [
-          {
-            id: 'prop_milk_tea',
-            split: 'full',
-            name: 'Starlight Bubble Milk Tea',
-            nameZh: '星光珍珠奶茶',
-            group: 'accessory',
             zIndex: 59,
-            pivot: [525, 515],
-            meshCols: 6,
-            meshRows: 8,
+            pivot: [502, 505],
+            meshCols: 12,
+            meshRows: 14,
           },
         ],
       },
@@ -755,7 +738,7 @@ function buildPreviews(rig) {
     error: { hide: new Set(['arm_L', 'arm_R']), show: new Set(['arm_L_work', 'arm_R_work', 'prop_work_laptop', 'prop_error_overlay', 'fx_sweat_drop']) },
     think: { hide: new Set(['arm_R']), show: new Set(['arm_R_think', 'prop_think_bubble']) },
     nap: { hide: new Set(['arm_L', 'arm_R']), show: new Set(['prop_nap_pillow', 'arm_L_nap', 'arm_R_nap']) },
-    milk_tea: { hide: new Set(['arm_L']), show: new Set(['prop_milk_tea', 'arm_L_milk_tea']) },
+    milk_tea: { hide: new Set(['arm_L']), show: new Set(['arm_L_milk_tea']) },
     phone: { hide: new Set(['arm_L', 'arm_R']), show: new Set(['prop_phone', 'arm_L_phone', 'arm_R_phone']) },
   };
 
@@ -887,7 +870,7 @@ function runApplyRig() {
   }
 
   const rig = JSON.parse(fs.readFileSync(RIG_PATH, 'utf8'));
-  const expectedSet = new Set(expectedIds);
+  const expectedSet = new Set([...expectedIds, 'prop_milk_tea']);
   const baseParts = rig.parts.filter((p) => !expectedSet.has(p.id));
   const specById = new Map(
     POSE_JOBS.flatMap((j) => j.layers.flatMap((l) => l.outputs)).map((o) => [o.id, o])

@@ -19,8 +19,8 @@ import { createDefaultParams } from '../src/types/live2d.ts';
 
 const FULL_PARTS = new Set(['arm_L', 'arm_R', ...ALL_POSE_LAYER_IDS]);
 
-test('POSE_CATALOG defines all 7 poses and error reuses working arms/laptop', () => {
-  assert.equal(ALL_POSE_LAYER_IDS.length, 15);
+test('POSE_CATALOG defines all 7 poses, error reuses working arms/laptop, and milk_tea uses unified hand+cup layer', () => {
+  assert.equal(ALL_POSE_LAYER_IDS.length, 14);
   assert.deepEqual(POSE_CATALOG.error.hideParts, ['arm_L', 'arm_R']);
   assert.ok(POSE_CATALOG.error.showParts.includes('arm_L_work'));
   assert.ok(POSE_CATALOG.error.showParts.includes('arm_R_work'));
@@ -29,6 +29,7 @@ test('POSE_CATALOG defines all 7 poses and error reuses working arms/laptop', ()
   assert.ok(POSE_CATALOG.error.showParts.includes('fx_sweat_drop'));
   assert.deepEqual(POSE_CATALOG.think.hideParts, ['arm_R']);
   assert.deepEqual(POSE_CATALOG.milk_tea.hideParts, ['arm_L']);
+  assert.deepEqual(POSE_CATALOG.milk_tea.showParts, ['arm_L_milk_tea']);
   assert.deepEqual(POSE_CATALOG.phone.hideParts, ['arm_L', 'arm_R']);
 });
 

@@ -28,6 +28,7 @@ const { createSettingsStore } = require('./settingsStore.cjs');
 const { createSidecarManager } = require('./sidecarManager.cjs');
 const { createLocalServer } = require('./localServer.cjs');
 const { launchUrlInFirefox } = require('./firefoxLauncher.cjs');
+const { applyWin32FramelessStyle } = require('./win32Frameless.cjs');
 
 const PREFERRED_SERVER_PORT = Number(process.env.GEMINI_PET_PORT || 18995);
 const CHAT_WIN_SIZE = { width: 340, height: 470 };
@@ -90,56 +91,11 @@ const runtimeState = {
 };
 
 /**
- * Strip Windows 11 DWM non-client caption bar / border / rounded-corner artifacts
- * on transparent frameless Electron windows (forces WS_POPUP + DWMNCRP_DISABLED).
+ * Strip Windows caption/border styles on transparent frameless Electron windows
+ * without triggering classic GDI title-bar fallback.
  */
 function applyWin32FramelessFix(targetWin, forceDwm = false) {
-  if (!win32Api || !targetWin || targetWin.isDestroyed()) return;
-  try {
-    const hwndBuf = targetWin.getNativeWindowHandle();
-    const hwnd =
-      hwndBuf.length === 8 ? hwndBuf.readBigUInt64LE(0) : BigInt(hwndBuf.readUInt32LE(0));
-
-    const GWL_STYLE = -16;
-    const GWL_EXSTYLE = -20;
-    const WS_POPUP = 0x80000000;
-    const REMOVE_STYLE = 0x00cf0000;
-    const WS_EX_TOOLWINDOW = 0x00000080;
-    const WS_EX_APPWINDOW = 0x00040000;
-    const WS_EX_NOACTIVATE = 0x08000000;
-
-    const curStyle = win32Api.GetWindowLongW(hwnd, GWL_STYLE) >>> 0;
-    const desiredStyle = ((curStyle & ~REMOVE_STYLE) | WS_POPUP) >>> 0;
-    let styleChanged = false;
-    if (curStyle !== desiredStyle) {
-      win32Api.SetWindowLongW(hwnd, GWL_STYLE, desiredStyle | 0);
-      styleChanged = true;
-    }
-
-    const curEx = win32Api.GetWindowLongW(hwnd, GWL_EXSTYLE) >>> 0;
-    const desiredEx = ((curEx & ~WS_EX_APPWINDOW) | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE) >>> 0;
-    if (curEx !== desiredEx) {
-      win32Api.SetWindowLongW(hwnd, GWL_EXSTYLE, desiredEx | 0);
-      styleChanged = true;
-    }
-
-    if (forceDwm || styleChanged) {
-      win32Api.DwmSetWindowAttribute(hwnd, 2, [1], 4);
-      win32Api.DwmSetWindowAttribute(hwnd, 33, [1], 4);
-      win32Api.DwmSetWindowAttribute(hwnd, 34, [0xfffffffe], 4);
-      win32Api.SetWindowPos(
-        hwnd,
-        0n,
-        0,
-        0,
-        0,
-        0,
-        0x0020 | 0x0002 | 0x0001 | 0x0004 | 0x0010
-      );
-    }
-  } catch {
-    // Ignore on unsupported platforms
-  }
+  applyWin32FramelessStyle(win32Api, targetWin, forceDwm);
 }
 
 function getBoundsFilePath() {
@@ -178,16 +134,6 @@ function scheduleSaveBounds() {
     saveBoundsTimer = null;
     flushSaveBoundsNow();
   }, 300);
-}
-
-function applyWindowShape(targetWin, boundsOverride) {
-  if (!targetWin || targetWin.isDestroyed()) return;
-  try {
-    const b = boundsOverride || targetWin.getBounds();
-    targetWin.setShape([{ x: 0, y: 0, width: b.width, height: b.height }]);
-  } catch {
-    // Ignore where unsupported
-  }
 }
 
 function sendToPet(channel, payload) {
@@ -329,7 +275,7 @@ function stepResizeNow() {
     resizeState.startBounds.width + deltaWidth
   );
   petWin.setBounds(next, false);
-  applyWindowShape(petWin, next);
+  applyWin32FramelessFix(petWin, false);
   if (runtimeState.chatOpen) {
     dockChatWindow();
   }
@@ -349,6 +295,7 @@ function setWindowIgnoreMouseEvents(passthrough, forward) {
   } else {
     petWin.setIgnoreMouseEvents(false);
   }
+  applyWin32FramelessFix(petWin, false);
 }
 
 function applyPassthrough(passthrough, rendererCtrlArmed = false) {
@@ -391,7 +338,6 @@ function setPetVisible(visible) {
   runtimeState.visible = next;
   if (next) {
     applyWin32FramelessFix(petWin, true);
-    applyWindowShape(petWin);
     petWin.showInactive();
     petWin.setAlwaysOnTop(true, 'screen-saver');
     applyWin32FramelessFix(petWin, false);
@@ -414,7 +360,7 @@ function resetWindowBounds() {
   stopGestureLoop(false);
   const def = getDefaultBounds(screen.getPrimaryDisplay().workArea);
   petWin.setBounds(def, false);
-  applyWindowShape(petWin, def);
+  applyWin32FramelessFix(petWin, false);
   if (runtimeState.chatOpen) {
     dockChatWindow();
   }
@@ -707,7 +653,11 @@ function setupIpc() {
   ipcMain.on('pet:set-locked', (_event, l) => setClickThroughLocked(Boolean(l)));
   ipcMain.on('pet:show-context-menu', () => {
     if (!petWin || petWin.isDestroyed()) return;
-    buildMenu().popup({ window: petWin });
+    buildMenu().popup({
+      window: petWin,
+      callback: () => applyWin32FramelessFix(petWin, false),
+    });
+    applyWin32FramelessFix(petWin, false);
   });
   ipcMain.on('pet:toggle-chat', () => setChatVisible(!runtimeState.chatOpen));
   ipcMain.on('pet:open-chat', () => setChatVisible(true));
@@ -801,7 +751,7 @@ function createWindows(origin) {
     y: initialBounds.y,
     width: initialBounds.width,
     height: initialBounds.height,
-    title: 'Gemini Pet',
+    title: '',
     transparent: true,
     frame: false,
     thickFrame: false,
@@ -826,7 +776,6 @@ function createWindows(origin) {
   });
 
   applyWin32FramelessFix(petWin, true);
-  applyWindowShape(petWin, initialBounds);
   petWin.setAlwaysOnTop(true, 'screen-saver');
   petWin.setIgnoreMouseEvents(true, { forward: true });
   currentPassthrough = true;
@@ -835,7 +784,6 @@ function createWindows(origin) {
   petWin.once('ready-to-show', () => {
     if (!petWin || petWin.isDestroyed()) return;
     applyWin32FramelessFix(petWin, true);
-    applyWindowShape(petWin);
     petWin.showInactive();
     petWin.setAlwaysOnTop(true, 'screen-saver');
     applyWin32FramelessFix(petWin, false);
@@ -843,11 +791,16 @@ function createWindows(origin) {
   });
 
   petWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  petWin.on('show', () => applyWin32FramelessFix(petWin, false));
+  petWin.on('focus', () => applyWin32FramelessFix(petWin, false));
+  petWin.on('blur', () => applyWin32FramelessFix(petWin, false));
   petWin.on('moved', () => {
+    applyWin32FramelessFix(petWin, false);
     scheduleSaveBounds();
     if (runtimeState.chatOpen) dockChatWindow();
   });
   petWin.on('resized', () => {
+    applyWin32FramelessFix(petWin, false);
     scheduleSaveBounds();
     if (runtimeState.chatOpen) dockChatWindow();
   });

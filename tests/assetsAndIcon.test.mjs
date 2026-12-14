@@ -7,13 +7,15 @@ import { ALL_POSE_LAYER_IDS } from '../src/pet/poseCatalog.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 
-test('gemini rig manifest parses cleanly with 50 base + 15 pose/prop/fx part files', () => {
+test('gemini rig manifest parses cleanly with 50 base + 14 pose/prop/fx part files (unified milk tea arm)', () => {
   const rigPath = path.join(ROOT, 'public', 'characters', 'gemini', 'rig.json');
   const raw = JSON.parse(fs.readFileSync(rigPath, 'utf8'));
   const manifest = parseRigManifest(raw, 'gemini');
   assert.equal(manifest.parts.length, 50 + ALL_POSE_LAYER_IDS.length);
+  assert.equal(manifest.parts.length, 64);
   const poseSet = new Set(ALL_POSE_LAYER_IDS);
   const byId = new Map(manifest.parts.map((p) => [p.id, p]));
+  assert.equal(byId.has('prop_milk_tea'), false, 'Separate prop_milk_tea must be removed in favor of unified arm_L_milk_tea');
   for (const poseId of ALL_POSE_LAYER_IDS) {
     const part = byId.get(poseId);
     assert.ok(part, `Missing pose/prop/fx part in rig.json: ${poseId}`);
@@ -25,10 +27,6 @@ test('gemini rig manifest parses cleanly with 50 base + 15 pose/prop/fx part fil
       `Bounds out of canvas range on ${poseId}`
     );
   }
-  assert.ok(
-    byId.get('prop_milk_tea').zIndex > byId.get('arm_L_milk_tea').zIndex,
-    'prop_milk_tea must render in front of arm_L_milk_tea so palm/sleeve never hides the milk tea & boba'
-  );
   for (const part of manifest.parts) {
     const rel = part.src.replace(/^\.\//, '');
     const fullPath = path.join(ROOT, 'public', rel);

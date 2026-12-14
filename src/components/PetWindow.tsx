@@ -312,6 +312,7 @@ export function PetWindow() {
 
   // Load initial user settings & hydrate any active external Agent state on mount
   useEffect(() => {
+    document.title = '';
     void window.standalonePetAPI?.getSettings().then((s) => {
       if (s) settingsRef.current = s;
     });
