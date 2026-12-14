@@ -55,3 +55,71 @@ export function computeChinCoupledArmOffset(
     extraRotRad: azRad * 0.45 * couple,
   };
 }
+
+/**
+ * Computes upward chin-coupling weight for a raised thinking arm (`arm_*_think`).
+ * Vertices at or below the shoulder (`by0 >= armShY`, including the hanging elbow) return `0`
+ * so the shoulder/elbow stays grounded, ramping smoothly to `1` at the fingertips (`boundsTopY`).
+ */
+export function computeChinCoupledArmWeight(
+  by0: number,
+  armShY: number,
+  boundsTopY: number
+): number {
+  const span = Math.max(1, armShY - boundsTopY);
+  if (by0 >= armShY) return 0;
+  return Math.max(0, Math.min(1, (armShY - by0) / span));
+}
+
+export interface HandPropMotionInput {
+  rootX: number;
+  headCenterX: number;
+  armL: number;
+  armR: number;
+  breath: number;
+  skirtSway: number;
+  bodyZRad: number;
+}
+
+export interface HandPropMotionResult {
+  side: 'left' | 'right' | 'center';
+  rotRad: number;
+  dx: number;
+  dy: number;
+  depthParallax: number;
+}
+
+/**
+ * Aligns held props (`PROP_HAND`) with the exact arm rotation sign and body parallax (`1.0`)
+ * of the pose arm(s) holding them so cups, phones, and pillows never drift or counter-rotate.
+ */
+export function computeHandPropMotion(input: HandPropMotionInput): HandPropMotionResult {
+  const { rootX, headCenterX, armL, armR, breath, skirtSway, bodyZRad } = input;
+  const deltaX = rootX - headCenterX;
+
+  if (Math.abs(deltaX) <= 28) {
+    // Centered two-hand held props (e.g. smartphone, nap pillow)
+    return {
+      side: 'center',
+      rotRad: (armR - armL) * 0.08 + skirtSway * 0.03 + bodyZRad * 0.18,
+      dx: (armR - armL) * 4.0,
+      dy: -(armL + armR) * 3.0,
+      depthParallax: 1.0,
+    };
+  }
+
+  const isLeft = deltaX > 0;
+  const sign = isLeft ? -1 : 1;
+  const armParam = isLeft ? armL : armR;
+  const breathSwing = (breath - 0.5) * 0.048 * sign;
+  const physicsSwing = skirtSway * 0.058 + bodyZRad * 0.25;
+  const manualSwing = armParam * 0.25 * sign;
+
+  return {
+    side: isLeft ? 'left' : 'right',
+    rotRad: breathSwing + physicsSwing + manualSwing,
+    dx: armParam * 6.0 * sign,
+    dy: -armParam * 10.0,
+    depthParallax: 1.0,
+  };
+}

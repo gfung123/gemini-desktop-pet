@@ -7,7 +7,15 @@ import {
   stepPoseCrossfade,
 } from '../src/pet/poseCatalog.ts';
 import { createAutonomousPetController } from '../src/pet/autonomousMotion.ts';
+import {
+  resolveAgentBubbleHoldMs,
+  resolveAgentStateTransition,
+  resolveRoutinePreviewGuard,
+  shouldSampleAgentDriver,
+} from '../src/pet/agentStateSync.ts';
 import { sampleSemanticStateMotion } from '../src/engine/agentTimeline.ts';
+import { Live2DPhysicsEngine } from '../src/engine/physics.ts';
+import { createDefaultParams } from '../src/types/live2d.ts';
 
 const FULL_PARTS = new Set(['arm_L', 'arm_R', ...ALL_POSE_LAYER_IDS]);
 
@@ -196,4 +204,81 @@ test('sampleSemanticStateMotion produces distinct typing cadence for working and
   const e1 = sampleSemanticStateMotion('error', 0.1);
   const e2 = sampleSemanticStateMotion('error', 0.25);
   assert.notEqual(e1.ParamAngleX, e2.ParamAngleX);
+});
+
+test('agentStateSync resolves proud completion, long TTL holds, bubble preservation, preview guard, and chat priority', () => {
+  // Active -> idle with default expression triggers proud celebration
+  const done = resolveAgentStateTransition('working', {
+    state: 'idle',
+    expression: 'default',
+    source: null,
+    bubbleText: '',
+    updatedAt: 1000,
+  });
+  assert.equal(done.expressionId, 'proud');
+  assert.equal(done.durationMs, 3200);
+
+  // Idle -> idle stays default
+  const stillIdle = resolveAgentStateTransition('idle', {
+    state: 'idle',
+    expression: 'default',
+    source: null,
+    bubbleText: '',
+    updatedAt: 1000,
+  });
+  assert.equal(stillIdle.expressionId, 'default');
+  assert.equal(stillIdle.durationMs, 1200);
+
+  // Active error state respects full TTL (not clobbered to 4500ms)
+  const err = resolveAgentStateTransition('working', {
+    state: 'error',
+    expression: '',
+    source: 'OpenCode',
+    bubbleText: 'err',
+    updatedAt: 1000,
+    ttlSec: 30,
+  });
+  assert.equal(err.expressionId, 'panicked');
+  assert.equal(err.durationMs, 30_000);
+
+  // Bubble event during active agent state never shortens existing hold
+  assert.equal(resolveAgentBubbleHoldMs(10_000, 40_000, 5000, 'working'), 30_000);
+  assert.equal(resolveAgentBubbleHoldMs(10_000, 12_000, 5000, 'idle'), 5000);
+
+  // Routine preview blocked while agent is active so expression is not wiped
+  assert.equal(resolveRoutinePreviewGuard('working', 'milk_tea').allowed, false);
+  assert.equal(resolveRoutinePreviewGuard('idle', 'milk_tea').allowed, true);
+
+  // AgentDriver yields during both headpat and chatThinking
+  assert.equal(shouldSampleAgentDriver({ headpatActive: false, chatThinking: true }), false);
+  assert.equal(shouldSampleAgentDriver({ headpatActive: true, chatThinking: false }), false);
+  assert.equal(shouldSampleAgentDriver({ headpatActive: false, chatThinking: false }), true);
+});
+
+test('physics engine preserves explicit nap ParamBreath when breathEnabled is false', () => {
+  const physics = new Live2DPhysicsEngine();
+  const input = createDefaultParams();
+  input.ParamBreath = 0.91;
+  const out = physics.update(
+    0.016,
+    input,
+    {
+      enabled: true,
+      hairStiffness: 1,
+      hairDamping: 0.72,
+      eyeJellyIntensity: 1,
+      clothIntensity: 1,
+      earBounce: 1,
+      bustIntensity: 0,
+      bustSoftness: 1,
+      breathEnabled: false,
+      breathSpeed: 1,
+      breathAmp: 1,
+      autoBlink: false,
+      blinkInterval: 3.4,
+      ledPulse: false,
+    },
+    false
+  );
+  assert.equal(out.ParamBreath, 0.91);
 });

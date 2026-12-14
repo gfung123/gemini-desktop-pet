@@ -178,7 +178,7 @@ export function mapHookPayloadToPetState(adapter, rawPayload) {
       return {
         payload: {
           state: 'error',
-          expression: 'surprised',
+          expression: 'panicked',
           source,
           bubbleText: data.tool_name ? `${data.tool_name} 執行出錯了！` : '執行遇到錯誤，檢查中…',
           ttlSec: 25,
@@ -308,7 +308,7 @@ export function mapHookPayloadToPetState(adapter, rawPayload) {
         payload: hasErr
           ? {
               state: 'error',
-              expression: 'surprised',
+              expression: 'panicked',
               source,
               bubbleText: `工具出錯：${truncate(data.toolCall?.name || data.error, 32)}`,
               ttlSec: 25,
@@ -334,7 +334,7 @@ export function mapHookPayloadToPetState(adapter, rawPayload) {
       const isErr = reason === 'ERROR' || Boolean(data.error && String(data.error).trim());
       return {
         payload: isErr
-          ? { state: 'error', expression: 'surprised', source, bubbleText: 'Antigravity 執行發生錯誤', ttlSec: 25 }
+          ? { state: 'error', expression: 'panicked', source, bubbleText: 'Antigravity 執行發生錯誤', ttlSec: 25 }
           : {
               state: 'idle',
               expression: 'happy',

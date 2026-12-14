@@ -30,6 +30,12 @@ import type { EmotionId } from '../pet/emotionProtocol';
 import type { AgentSemanticState } from '../types/agentDriver';
 import { createAutonomousPetController } from '../pet/autonomousMotion';
 import { createPoseCrossfadeState, stepPoseCrossfade } from '../pet/poseCatalog';
+import {
+  resolveAgentBubbleHoldMs,
+  resolveAgentStateTransition,
+  resolveRoutinePreviewGuard,
+  shouldSampleAgentDriver,
+} from '../pet/agentStateSync';
 
 const DEFAULT_PHYSICS: PhysicsConfig = {
   enabled: true,
@@ -46,6 +52,11 @@ const DEFAULT_PHYSICS: PhysicsConfig = {
   autoBlink: true,
   blinkInterval: 3.4,
   ledPulse: true,
+};
+
+const EXPLICIT_BREATH_PHYSICS: PhysicsConfig = {
+  ...DEFAULT_PHYSICS,
+  breathEnabled: false,
 };
 
 const PET_RENDER_OPTIONS: RenderOptions = {
@@ -120,6 +131,7 @@ export function PetWindow() {
   const autonomousRef = useRef(createAutonomousPetController());
   const poseFadeRef = useRef(createPoseCrossfadeState());
   const agentSemanticStateRef = useRef<AgentSemanticState>('idle');
+  const prevIpcAgentStateRef = useRef<AgentSemanticState>('idle');
 
   const [loading, setLoading] = useState(true);
   const [hovered, setHovered] = useState(false);
@@ -298,12 +310,27 @@ export function PetWindow() {
     });
   }, []);
 
-  // Load initial user settings
+  // Load initial user settings & hydrate any active external Agent state on mount
   useEffect(() => {
     void window.standalonePetAPI?.getSettings().then((s) => {
       if (s) settingsRef.current = s;
     });
-  }, []);
+    void fetch('/api/agent/status')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        const ag = data?.agent as AgentSyncSnapshot | undefined;
+        if (!ag || !ag.state || ag.state === 'idle') return;
+        prevIpcAgentStateRef.current = ag.state;
+        agentSemanticStateRef.current = ag.state;
+        setAgentStatus(ag);
+        const decision = resolveAgentStateTransition('idle', ag);
+        if (decision.shouldRecordInteraction) {
+          autonomousRef.current.recordInteraction(performance.now());
+        }
+        triggerExpression(decision.expressionId, decision.durationMs);
+      })
+      .catch(() => {});
+  }, [triggerExpression]);
 
   // Initialize WebGL2 renderer and load Gemini 50-part rig
   useEffect(() => {
@@ -373,7 +400,17 @@ export function PetWindow() {
         canRecord: false,
       }),
       onExpression: (expressionId) => {
-        triggerExpression(expressionId, 4500);
+        // IPC agent:state is authoritative for semantic state holds & proud completion;
+        // only apply WS onExpression for standalone perform clips or when no longer hold is active.
+        if (expressionId === 'default') return;
+        const now = performance.now();
+        const holdMs = resolveAgentBubbleHoldMs(
+          now,
+          expressionOverlayRef.current.untilMs,
+          4500,
+          agentSemanticStateRef.current
+        );
+        triggerExpression(expressionId, holdMs);
       },
       onStateChange: (nextState) => {
         agentSemanticStateRef.current = nextState;
@@ -658,31 +695,36 @@ export function PetWindow() {
         triggerExpression('sleepy', 3000);
         showBubble('剛剛訊號有點飄，再跟我說一次好嗎？', 3600);
       } else if (ev.type === 'agent:state') {
-        const prevState = agentSemanticStateRef.current;
+        const prevState = prevIpcAgentStateRef.current;
+        prevIpcAgentStateRef.current = ev.agent.state;
         agentSemanticStateRef.current = ev.agent.state;
         setAgentStatus(ev.agent);
-        if (ev.agent.state === 'idle') {
-          const doneExpr =
-            ev.agent.expression && ev.agent.expression !== 'default'
-              ? ev.agent.expression
-              : prevState !== 'idle'
-                ? 'proud'
-                : 'default';
-          triggerExpression(doneExpr, doneExpr === 'default' ? 1200 : 3200);
-        } else {
+        const decision = resolveAgentStateTransition(prevState, ev.agent);
+        if (decision.shouldRecordInteraction) {
           autonomousRef.current.recordInteraction(performance.now());
-          const holdMs = Math.max(8000, (ev.agent.ttlSec || 90) * 1000);
-          const expr = ev.agent.expression || (ev.agent.state === 'error' ? 'panicked' : 'focused');
-          triggerExpression(expr, holdMs);
         }
+        triggerExpression(decision.expressionId, decision.durationMs);
       } else if (ev.type === 'agent:bubble') {
         if (!ev.text) {
           clearBubble();
         } else {
-          if (ev.expression) triggerExpression(ev.expression, ev.durationMs || 5000);
+          if (ev.expression) {
+            const holdMs = resolveAgentBubbleHoldMs(
+              performance.now(),
+              expressionOverlayRef.current.untilMs,
+              ev.durationMs || 5000,
+              agentSemanticStateRef.current
+            );
+            triggerExpression(ev.expression, holdMs);
+          }
           showBubble(ev.text, ev.durationMs || 5000, ev.source ?? null);
         }
       } else if (ev.type === 'pet:preview-routine') {
+        const guard = resolveRoutinePreviewGuard(agentSemanticStateRef.current, ev.activity);
+        if (!guard.allowed) {
+          showToast('AI Agent 執行中，請先按「重置待命」再預覽日常動作');
+          return;
+        }
         autonomousRef.current.triggerPreview(ev.activity, performance.now(), 25);
         if (ev.activity === 'reset') {
           triggerExpression('default', 900);
@@ -874,8 +916,14 @@ export function PetWindow() {
         }
       }
 
-      // 6. External Coding Agent driver (yield eyes/head sway while actively being headpatted)
-      if (!headpatActiveRef.current && agentDriverRef.current?.sample(working, dt)) {
+      // 6. External Coding Agent driver (yield to Priority 1 headpat & Priority 2 chat thinking)
+      if (
+        shouldSampleAgentDriver({
+          headpatActive: headpatActiveRef.current,
+          chatThinking: chatThinkingRef.current,
+        }) &&
+        agentDriverRef.current?.sample(working, dt)
+      ) {
         if (agentDriverRef.current.isControllingEyes()) {
           allowAutoBlink = false;
         }
@@ -887,10 +935,12 @@ export function PetWindow() {
       force.impulseX *= fDecay;
       force.impulseY *= fDecay;
 
+      const activePhysics =
+        autoFrame.paramOffsets.ParamBreath !== undefined ? EXPLICIT_BREATH_PHYSICS : DEFAULT_PHYSICS;
       const finalParams = physicsRef.current.update(
         dt,
         working,
-        DEFAULT_PHYSICS,
+        activePhysics,
         allowAutoBlink,
         force
       );

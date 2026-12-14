@@ -181,6 +181,21 @@ test('localServer proxies chat with pet events and relays agent state over WS wi
     assert.equal(listenStateRes.status, 200);
     assert.equal((await listenStateRes.json()).agent.expression, 'curious');
 
+    // 3c. Late-connecting WS client immediately receives current non-idle agent state
+    const lateWs = new WebSocket(`ws://127.0.0.1:${port}/ws/agent-driver?role=pet`);
+    const lateMsgs = [];
+    lateWs.on('message', (buf) => lateMsgs.push(JSON.parse(buf.toString('utf8'))));
+    await new Promise((resolve, reject) => {
+      lateWs.once('open', resolve);
+      lateWs.once('error', reject);
+    });
+    await new Promise((r) => setTimeout(r, 40));
+    assert.ok(
+      lateMsgs.some((m) => m.type === 'state' && m.payload.state === 'listening' && m.payload.expression === 'curious'),
+      'Late-connecting WS pet must hydrate current active agent state'
+    );
+    lateWs.close();
+
     // 4. Non-loopback Origin is rejected with 403
     const evilRes = await new Promise((resolve, reject) => {
       const req = http.request(

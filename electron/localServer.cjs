@@ -576,6 +576,22 @@ function createLocalServer(options) {
         const role = reqUrl.searchParams.get('role') === 'studio' ? 'studio' : 'pet';
         const entry = { id, role, ws, capabilities: null };
         wsClients.set(id, entry);
+        if (agentState.state !== 'idle' && ws.readyState === WS_OPEN) {
+          try {
+            ws.send(
+              JSON.stringify({
+                type: 'state',
+                requestId: `hydrate_${crypto.randomUUID().slice(0, 8)}`,
+                payload: {
+                  state: agentState.state,
+                  expression: agentState.expression,
+                },
+              })
+            );
+          } catch {
+            // ignore
+          }
+        }
         ws.on('message', (raw) => {
           try {
             const msg = JSON.parse(raw.toString('utf8'));

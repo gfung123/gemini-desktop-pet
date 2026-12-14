@@ -158,14 +158,14 @@ export default {
         if (event.type === 'session.idle') {
           sendPetState({
             state: 'idle',
-            expression: 'happy',
+            expression: 'proud',
             bubbleText: 'OpenCode 任務完成囉 ✨',
             ttlSec: 0,
           });
         } else if (event.type === 'session.error') {
           sendPetState({
             state: 'error',
-            expression: 'surprised',
+            expression: 'panicked',
             bubbleText: 'OpenCode 執行發生錯誤',
             ttlSec: 25,
           });

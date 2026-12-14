@@ -32,6 +32,8 @@ import {
 import {
   classifySpecialPartKind,
   computeChinCoupledArmOffset,
+  computeChinCoupledArmWeight,
+  computeHandPropMotion,
 } from './partRoleClassifier';
 
 const enum PartRole {
@@ -2060,8 +2062,7 @@ export class Live2DWebGLRenderer {
           let chinDx = 0;
           let chinDy = 0;
           if (part.isChinCoupledArm) {
-            const distFromSh = Math.hypot(bx0 - armShX, by0 - armShY);
-            const chinV = Math.max(0, Math.min(1, distFromSh / Math.max(1, armH * 0.72)));
+            const chinV = computeChinCoupledArmWeight(by0, armShY, b.y);
             const chin = computeChinCoupledArmOffset(ax, ay, azRad, chinV);
             chinDx = chin.dx;
             chinDy = chin.dy;
@@ -2532,13 +2533,35 @@ export class Live2DWebGLRenderer {
           break;
         }
         case PartRole.PROP_HAND: {
-          // Held props (steaming rice bowl, stainless-steel rice basin) follow arm sway + breathing bob
-          const isRightHand = rootX < this.fHeadBase0X;
-          const armSwing = isRightHand ? p.ParamArmR : p.ParamArmL;
-          const bob = Math.sin(timeSec * 2.2 + part.hashPhase * 3.1) * 3.4 - this.fBreath * 3.2;
-          const sway = Math.cos(timeSec * 1.5 + part.hashPhase * 2.4) * 2.2 + p.ParamRibbonSway * 5.0;
-          this.rotate2DInPlace(x, y, rootX, rootY, armSwing * 0.14 + Math.sin(timeSec * 1.8 + part.hashPhase * 3.0) * 0.028);
-          this.evalBodyPointInPlace(this.tmpX + sway + armSwing * 10, this.tmpY + bob - Math.abs(armSwing) * 4, 0.45, true);
+          // Held props (milk tea cup, smartphone, nap pillow) track their holding arm(s) with matching parallax & sign
+          const propMotion = computeHandPropMotion({
+            rootX,
+            headCenterX: this.fHeadBase0X,
+            armL: p.ParamArmL,
+            armR: p.ParamArmR,
+            breath,
+            skirtSway: p.ParamSkirtSway,
+            bodyZRad: bzRad,
+          });
+          const pivotX =
+            propMotion.side === 'left' && anchors.hasArmL
+              ? anchors.armLRootX
+              : propMotion.side === 'right' && anchors.hasArmR
+                ? anchors.armRRootX
+                : rootX;
+          const pivotY =
+            propMotion.side === 'left' && anchors.hasArmL
+              ? anchors.armLRootY
+              : propMotion.side === 'right' && anchors.hasArmR
+                ? anchors.armRRootY
+                : rootY;
+          this.rotate2DInPlace(x, y, pivotX, pivotY, propMotion.rotRad);
+          this.evalBodyPointInPlace(
+            this.tmpX + propMotion.dx,
+            this.tmpY + propMotion.dy,
+            propMotion.depthParallax,
+            true
+          );
           x = this.tmpX;
           y = this.tmpY;
           break;

@@ -3,8 +3,8 @@ import {
   type ParamValues,
   type PhysicsConfig,
   type PhysicsExternalForce,
-} from '../types/live2d';
-import { MultiPendulumChain } from './bezierWarp';
+} from '../types/live2d.ts';
+import { MultiPendulumChain } from './bezierWarp.ts';
 
 /**
  * Commercial Live2D Physics3 Engine
