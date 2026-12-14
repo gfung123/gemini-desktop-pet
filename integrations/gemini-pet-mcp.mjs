@@ -22,7 +22,7 @@ const DEFAULT_SOURCE = (process.env.GEMINI_PET_SOURCE || 'AI Agent').trim() || '
 
 const SERVER_INFO = {
   name: 'gemini-desktop-pet',
-  version: '1.1.0',
+  version: '1.2.0',
 };
 const PROTOCOL_VERSION = '2024-11-05';
 
