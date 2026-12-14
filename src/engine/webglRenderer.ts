@@ -2556,14 +2556,30 @@ export class Live2DWebGLRenderer {
                 ? anchors.armRRootY
                 : rootY;
           this.rotate2DInPlace(x, y, pivotX, pivotY, propMotion.rotRad);
-          this.evalBodyPointInPlace(
-            this.tmpX + propMotion.dx,
-            this.tmpY + propMotion.dy,
-            propMotion.depthParallax,
-            true
-          );
-          x = this.tmpX;
-          y = this.tmpY;
+          if (propMotion.side !== 'center') {
+            // Match PartRole.ARM_LIMB exact rigid shoulder transform so single-hand cup/prop stays welded to the hand
+            const propLocalX = this.tmpX - pivotX;
+            const propLocalY = this.tmpY - pivotY;
+            this.evalBodyPointInPlace(pivotX, pivotY, 1.0, true);
+            const liveShX = this.tmpX;
+            const liveShY = this.tmpY;
+            const shUwRaw = (this.fBodyPivotY - pivotY) / this.fUpperSpan;
+            const shUw = shUwRaw < 0 ? 0 : shUwRaw > 1.05 ? 1.05 : shUwRaw;
+            const shRollW = 0.32 + 0.68 * shUw;
+            const shRoll = bzRad * 0.52 * (shRollW < 1 ? shRollW : 1);
+            this.rotate2DInPlace(propLocalX, propLocalY, 0, 0, shRoll);
+            x = liveShX + this.tmpX;
+            y = liveShY + this.tmpY;
+          } else {
+            this.evalBodyPointInPlace(
+              this.tmpX + propMotion.dx,
+              this.tmpY + propMotion.dy,
+              propMotion.depthParallax,
+              true
+            );
+            x = this.tmpX;
+            y = this.tmpY;
+          }
           break;
         }
         case PartRole.PROP_FLOAT: {

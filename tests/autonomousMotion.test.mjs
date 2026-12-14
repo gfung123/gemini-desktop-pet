@@ -148,6 +148,7 @@ test('long idle timing stays awake past 300s, enters drowsy at 600s, nap at 900s
       seenMilkTea = true;
       assert.equal(res.pose, 'milk_tea');
       assert.equal(res.expressionId, 'cozy');
+      assert.equal(res.allowAutoBlink, false, 'milk_tea uses closed smiling eyes and disables auto-blink');
     }
     if (res.activity === 'phone') {
       seenPhone = true;
@@ -157,10 +158,25 @@ test('long idle timing stays awake past 300s, enters drowsy at 600s, nap at 900s
   assert.equal(seenMilkTea, true, 'Expected milk_tea idle routine before 600s');
   assert.equal(seenPhone, true, 'Expected phone idle routine before 600s');
 
-  // At 605s -> drowsy
-  res = step(605_000);
-  assert.equal(res.activity, 'drowsy');
-  assert.equal(res.expressionId, 'drowsy');
+  // At 605s -> drowsy (must never auto-blink, and must not linger in 0.02..0.32 eye-ghosting band)
+  const drowsyPreset = { ParamEyeLOpen: 0.46 };
+  let ghostSamples = 0;
+  let closedHalfSeen = false;
+  for (let ms = 600_500; ms <= 607_300; ms += 100) {
+    res = step(ms, { dtSec: 0.1 });
+    assert.equal(res.activity, 'drowsy');
+    assert.equal(res.expressionId, 'drowsy');
+    assert.equal(res.allowAutoBlink, false, 'drowsy must disable auto-blink');
+    const effectiveOpen = Math.max(0, Math.min(1.25, drowsyPreset.ParamEyeLOpen + (res.paramOffsets.ParamEyeLOpen ?? 0)));
+    if (effectiveOpen > 0.02 && effectiveOpen < 0.32) {
+      ghostSamples += 1;
+    }
+    if (effectiveOpen <= 0.01) {
+      closedHalfSeen = true;
+    }
+  }
+  assert.equal(closedHalfSeen, true, 'drowsy nod second half should close eyes cleanly to 0');
+  assert.ok(ghostSamples <= 5, `drowsy lingered too long in eye-ghosting band (${ghostSamples * 100}ms)`);
 
   // At 905s -> deep nap with nap pose, sleepy expression, no auto blink, and periodic zzz
   let sawZzz = false;

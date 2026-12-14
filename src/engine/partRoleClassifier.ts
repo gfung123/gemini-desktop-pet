@@ -118,8 +118,8 @@ export function computeHandPropMotion(input: HandPropMotionInput): HandPropMotio
   return {
     side: isLeft ? 'left' : 'right',
     rotRad: breathSwing + physicsSwing + manualSwing,
-    dx: armParam * 6.0 * sign,
-    dy: -armParam * 10.0,
+    dx: 0,
+    dy: 0,
     depthParallax: 1.0,
   };
 }

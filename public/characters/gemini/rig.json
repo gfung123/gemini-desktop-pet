@@ -1359,33 +1359,11 @@
       "opacity": 0
     },
     {
-      "id": "prop_milk_tea",
-      "name": "Starlight Bubble Milk Tea",
-      "nameZh": "星光珍珠奶茶",
-      "group": "accessory",
-      "zIndex": 58,
-      "pivot": [
-        525,
-        515
-      ],
-      "meshCols": 6,
-      "meshRows": 8,
-      "src": "./characters/gemini/parts/prop_milk_tea.png",
-      "bounds": {
-        "x": 467,
-        "y": 421,
-        "w": 101,
-        "h": 164
-      },
-      "visible": false,
-      "opacity": 0
-    },
-    {
       "id": "arm_L_milk_tea",
       "name": "Left Arm (Holding Milk Tea)",
       "nameZh": "左手（捧珍珠奶茶）",
       "group": "body",
-      "zIndex": 59,
+      "zIndex": 58,
       "pivot": [
         502,
         505
@@ -1394,10 +1372,32 @@
       "meshRows": 12,
       "src": "./characters/gemini/parts/arm_L_milk_tea.png",
       "bounds": {
-        "x": 473,
-        "y": 473,
-        "w": 120,
-        "h": 181
+        "x": 474,
+        "y": 475,
+        "w": 115,
+        "h": 197
+      },
+      "visible": false,
+      "opacity": 0
+    },
+    {
+      "id": "prop_milk_tea",
+      "name": "Starlight Bubble Milk Tea",
+      "nameZh": "星光珍珠奶茶",
+      "group": "accessory",
+      "zIndex": 59,
+      "pivot": [
+        525,
+        515
+      ],
+      "meshCols": 6,
+      "meshRows": 8,
+      "src": "./characters/gemini/parts/prop_milk_tea.png",
+      "bounds": {
+        "x": 433,
+        "y": 421,
+        "w": 95,
+        "h": 183
       },
       "visible": false,
       "opacity": 0

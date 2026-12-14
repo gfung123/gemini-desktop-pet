@@ -25,6 +25,10 @@ test('gemini rig manifest parses cleanly with 50 base + 15 pose/prop/fx part fil
       `Bounds out of canvas range on ${poseId}`
     );
   }
+  assert.ok(
+    byId.get('prop_milk_tea').zIndex > byId.get('arm_L_milk_tea').zIndex,
+    'prop_milk_tea must render in front of arm_L_milk_tea so palm/sleeve never hides the milk tea & boba'
+  );
   for (const part of manifest.parts) {
     const rel = part.src.replace(/^\.\//, '');
     const fullPath = path.join(ROOT, 'public', rel);

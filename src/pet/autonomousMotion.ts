@@ -254,22 +254,32 @@ export function createAutonomousPetController(
 
       case 'drowsy': {
         const gaze = stepGaze(wanderTargetX * 0.35, -0.26, input.dtSec);
-        // Slow drooping cycle (~6.8s) with a brief startled recovery snap
+        // Slow drooping cycle (6.8s): stays cleanly above 0.32 while half-lidded,
+        // closes briskly to 0.0 for the nodding-off second half (zero eye ghosting), then startles awake.
         const cycle = elapsedSec % 6.8;
         let headDrop = -2.5;
         let eyeMod = 0;
-        if (cycle < 5.2) {
-          const p = cycle / 5.2;
-          headDrop = -2.5 - p * p * 11.5;
-          eyeMod = -0.16 * p;
-        } else if (cycle < 5.7) {
+        if (cycle < 3.6) {
+          const p = cycle / 3.6;
+          headDrop = -2.5 - p * 6.0;
+          eyeMod = -0.12 * p; // 0.46 -> 0.34 (clean half-lidded, above 0.32 blend band)
+        } else if (cycle < 3.88) {
+          const p = (cycle - 3.6) / 0.28;
+          headDrop = -8.5 - p * 1.2;
+          eyeMod = -0.12 - p * 0.34; // briskly crosses blend band to 0.0
+        } else if (cycle < 5.2) {
+          const p = (cycle - 3.88) / 1.32;
+          headDrop = -9.7 - p * 4.3;
+          eyeMod = -0.46; // fully closed 0.0, zero ghosting
+        } else if (cycle < 5.55) {
           // Startled recovery bounce
-          const p = (cycle - 5.2) / 0.5;
-          headDrop = -14.0 + Math.sin(p * Math.PI * 0.5) * 15.5;
-          eyeMod = 0.45 * Math.sin(p * Math.PI);
+          const p = (cycle - 5.2) / 0.35;
+          headDrop = -14.0 + Math.sin(p * Math.PI * 0.5) * 15.8;
+          eyeMod = -0.46 + p * 0.7; // briskly opens 0.0 -> 0.70
         } else {
-          const p = (cycle - 5.7) / 1.1;
-          headDrop = 1.5 - p * 4.0;
+          const p = (cycle - 5.55) / 1.25;
+          headDrop = 1.8 - p * 4.3;
+          eyeMod = 0.24 * (1 - p); // relaxes 0.70 -> 0.46
         }
         return {
           pose: 'default',
@@ -283,7 +293,7 @@ export function createAutonomousPetController(
             ParamEyeROpen: eyeMod,
             ParamBodyAngleY: headDrop * 0.2,
           },
-          allowAutoBlink: true,
+          allowAutoBlink: false,
           particleHint: null,
         };
       }
@@ -307,15 +317,15 @@ export function createAutonomousPetController(
           gaze,
           paramOffsets: {
             ParamAngleX: Math.sin(elapsedSec * 0.65) * 3.8,
-            ParamAngleY: 1.5 + sipArc * -3.5 + Math.sin(elapsedSec * 0.9) * 1.4,
+            ParamAngleY: 1.5 + sipArc * -3.2 + Math.sin(elapsedSec * 0.9) * 1.4,
             ParamAngleZ: 4.2 + Math.sin(elapsedSec * 0.8) * 2.8,
             ParamBodyAngleZ: 1.8 + Math.sin(elapsedSec * 0.8) * 1.2,
-            ParamArmL: 0.25 + sipArc * 0.55,
+            ParamArmL: 0.1 + sipArc * 0.28,
             ParamMouthPucker: sipArc * 0.72,
             ParamMouthFunnel: sipArc * 0.38,
             ParamMouthOpenY: sipArc * 0.16,
           },
-          allowAutoBlink: true,
+          allowAutoBlink: false,
           particleHint,
         };
       }

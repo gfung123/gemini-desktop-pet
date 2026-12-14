@@ -57,6 +57,8 @@ test('computeHandPropMotion matches arm_L direction for single-hand props and st
   });
   assert.equal(tea.side, 'left');
   assert.equal(tea.depthParallax, 1.0);
+  assert.equal(tea.dx, 0, 'single-hand prop must rotate rigidly with shoulder pivot without extra dx drift');
+  assert.equal(tea.dy, 0, 'single-hand prop must rotate rigidly with shoulder pivot without extra dy drift');
   assert.ok(tea.rotRad < 0, `expected negative rotation matching arm_L lift, got ${tea.rotRad}`);
 
   // Centered two-hand prop (phone/pillow at x=432): uses both arms and depthParallax=1.0

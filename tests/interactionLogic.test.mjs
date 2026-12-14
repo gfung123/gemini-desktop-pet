@@ -128,6 +128,14 @@ test('EXPRESSION_PRESETS and parseEmotionTag support all 13 expressions includin
     assert.ok(presetIds.includes(id), `Missing expression preset: ${id}`);
     assert.equal(parseEmotionTag(`[emotion:${id}] 測試`).emotion, id);
   }
+  const cozy = EXPRESSION_PRESETS.find((p) => p.id === 'cozy');
+  assert.equal(cozy.params.ParamEyeLOpen, 0, 'cozy must use clean closed smiling eyes (no eye ghosting)');
+  assert.equal(cozy.params.ParamEyeROpen, 0);
+  assert.ok(cozy.params.ParamEyeLSmile >= 0.95 && cozy.params.ParamEyeRSmile >= 0.95);
+
+  const drowsy = EXPRESSION_PRESETS.find((p) => p.id === 'drowsy');
+  assert.ok(drowsy.params.ParamEyeLOpen >= 0.42, 'drowsy base eyes must stay cleanly above 0.32 closed-eye blend band');
+  assert.ok(drowsy.params.ParamEyeROpen >= 0.42);
 });
 
 test('computeChatDockBounds flips sides and clamps on multi-monitor negative-X displays', () => {

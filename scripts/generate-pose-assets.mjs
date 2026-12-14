@@ -239,29 +239,12 @@ const POSE_JOBS = [
     pose: 'milk_tea',
     poseSheet: {
       file: 'pose_milk_tea.png',
-      prompt: `Using the reference character illustration, keep the character standing in the exact same spot and framing. ${LOCK_CLAUSE} Change ONLY her left arm (viewer's RIGHT side) so it is bent upward holding a cute anime bubble milk tea cup (clear cup filled with creamy warm milk tea and dark tapioca boba pearls, pastel purple starry dome lid, and a striped straw angled up near her mouth around x=470..585, y=425..585), wearing her ${SLEEVE_STYLE}. Keep her right arm (viewer's LEFT side) hanging naturally unchanged. Plain solid white background.`,
+      prompt: `Using the reference character illustration, keep the character standing in the exact same spot and framing. ${LOCK_CLAUSE} Change ONLY her left arm (viewer's RIGHT side) so her arm bends upward from the shoulder and her palm supports from BEHIND and UNDERNEATH a complete, full cute anime bubble milk tea cup held near chest/mouth level (around x=475..595, y=415..585). The bubble milk tea cup must be 90% FULL all the way up to the lid with rich creamy warm caramel-tan milk tea, lots of glossy dark brown tapioca boba pearls piled at the bottom, a pastel lavender-purple starry dome lid, and a purple-white striped straw angled toward her mouth; keep the entire front of the cup clearly visible and unobstructed by her sleeve. Her left arm wears ${SLEEVE_STYLE}. Keep her right arm (viewer's LEFT side) hanging naturally unchanged. Plain solid white background.`,
     },
     layers: [
       {
-        file: 'raw_prop_milk_tea.png',
-        prompt: `From the pose reference image, isolate ONLY the cute bubble milk tea cup (creamy milk tea, tapioca boba pearls, purple star lid, and straw) at its exact position. Completely erase the character, her hand, fingers, sleeve, arm, hair, and torso. ${ISOLATE_CLAUSE}`,
-        outputs: [
-          {
-            id: 'prop_milk_tea',
-            split: 'full',
-            name: 'Starlight Bubble Milk Tea',
-            nameZh: '星光珍珠奶茶',
-            group: 'accessory',
-            zIndex: 58,
-            pivot: [525, 515],
-            meshCols: 6,
-            meshRows: 8,
-          },
-        ],
-      },
-      {
         file: 'raw_arm_L_milk_tea.png',
-        prompt: `From the pose reference image, isolate ONLY her raised left arm (viewer's RIGHT side) holding the cup, including shoulder seam, ${SLEEVE_STYLE}, and hand/fingers. Completely erase the milk tea cup, head, hair, torso, right arm, skirt, legs, and tail. ${ISOLATE_CLAUSE}`,
+        prompt: `From the pose reference image, isolate ONLY her raised left arm (viewer's RIGHT side) from shoulder seam to hand supporting the cup, including ${SLEEVE_STYLE} and palm/fingers. Completely erase the milk tea cup and straw, and completely erase her head, hair, torso, right arm, skirt, legs, and tail. ${ISOLATE_CLAUSE}`,
         outputs: [
           {
             id: 'arm_L_milk_tea',
@@ -269,10 +252,27 @@ const POSE_JOBS = [
             name: 'Left Arm (Holding Milk Tea)',
             nameZh: '左手（捧珍珠奶茶）',
             group: 'body',
-            zIndex: 59,
+            zIndex: 58,
             pivot: [502, 505],
             meshCols: 10,
             meshRows: 12,
+          },
+        ],
+      },
+      {
+        file: 'raw_prop_milk_tea.png',
+        prompt: `From the pose reference image, isolate ONLY the COMPLETE full bubble milk tea cup (90% full rich creamy caramel milk tea, generous dark tapioca boba pearls at the bottom, complete rounded cup bottom, pastel purple starry dome lid, and striped straw) with clean unbroken anime lineart all around the cup. Completely erase the character, her hand, fingers, sleeve, arm, hair, and torso. ${ISOLATE_CLAUSE}`,
+        outputs: [
+          {
+            id: 'prop_milk_tea',
+            split: 'full',
+            name: 'Starlight Bubble Milk Tea',
+            nameZh: '星光珍珠奶茶',
+            group: 'accessory',
+            zIndex: 59,
+            pivot: [525, 515],
+            meshCols: 6,
+            meshRows: 8,
           },
         ],
       },
