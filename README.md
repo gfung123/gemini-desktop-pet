@@ -2,7 +2,7 @@
 
 基於 WebGL2 + Physics3 引擎與 50 層高清拆件打造的 **Gemini** 獨立 Windows 桌寵，支援**免填 API Key**（自動讀取本機 Firefox 已登入的 Gemini 狀態）、**摸頭／分區點擊互動**、**AI 對話表情與口型同步**、**開機自動啟動**，以及**本機 AI Coding Agent 狀態連動**。
 
-https://github.com/user-attachments/assets/b71de59b-fc11-4049-9d88-16c4e4dd1d84
+https://github.com/user-attachments/assets/e6ca2803-23d5-4e98-8883-fbcdd7315771
 
 ---
 
@@ -36,7 +36,8 @@ https://github.com/user-attachments/assets/b71de59b-fc11-4049-9d88-16c4e4dd1d84
 
 Gemini Pet 內建零依賴同步工具包（`integrations/`），原生支援 **OpenCode、Claude Code、OpenAI Codex、Google Antigravity** 以及自訂腳本。AI 思考、執行工具、報錯或完成任務時會自動同步表情、姿勢微動、來源標籤與氣泡，並支援逾時自動恢復 `idle`（預設 90 秒）。
 
-<img width="445" height="617" alt="螢幕擷取畫面 2026-12-14 035045" src="https://github.com/user-attachments/assets/5c7bf091-4f2c-430c-8922-c43374c2ea25" />
+<img width="470" height="655" alt="image" src="https://github.com/user-attachments/assets/7aeb83a7-671c-4de2-b1ce-fb8ddf69cd3f" />
+
 
 ### 最快上手方式（2 步驟）
 1. 雙擊桌寵開啟視窗 → 點右上角齒輪「**設定**」→ 找到「**外部 AI Agent 狀態連動**」，可先按「思考／工作／報錯」按鈕即時測試，並切換你的軟體分頁直接**一鍵複製安裝指令**或開啟內建整合包資料夾。
