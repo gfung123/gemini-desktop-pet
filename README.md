@@ -1,6 +1,6 @@
 # Gemini Pet · Windows 獨立 Live2D 桌面小夥伴
 
-基於 WebGL2 + Physics3 引擎與 50 層高清拆件打造的 **Gemini** 獨立 Windows 桌寵，支援**免填 API Key**（自動讀取本機 Firefox 已登入的 Gemini 狀態）、**摸頭／分區點擊互動**、**AI 對話表情與口型同步**、**開機自動啟動**，以及**本機 AI Coding Agent 狀態連動**。
+基於 WebGL2 + Physics3 引擎與 50 層高清拆件打造的 **Gemini** 獨立 Windows 桌寵，支援**免填 API Key**（自動讀取本機 Firefox 已登入的 Gemini 狀態）、**摸頭／分區點擊互動**、**閒置動作**、**AI 對話表情與口型同步**、**開機自動啟動**，以及**本機 AI Coding Agent 狀態連動**。
 
 https://github.com/user-attachments/assets/e6ca2803-23d5-4e98-8883-fbcdd7315771
 
