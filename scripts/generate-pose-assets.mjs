@@ -50,15 +50,16 @@ const POSE_JOBS = [
     layers: [
       {
         file: 'raw_arms_work.png',
-        prompt: `From the pose reference image, isolate ONLY both of her raised typing arms, hands, and ${SLEEVE_STYLE} (from both shoulder seams down to both hands). Completely erase the holographic laptop/keyboard and completely erase her head, hair, torso, skirt, legs, and tail. ${ISOLATE_CLAUSE}`,
+        prompt: `From the pose reference image, isolate ONLY both of her complete arms from the top of both bare shoulders all the way through the bare upper-arm skin, ${SLEEVE_STYLE}, and typing hands (do NOT crop off the bare upper-arm skin between shoulder and lavender ruffle). Completely erase the holographic laptop/keyboard and completely erase her head, hair, torso, skirt, legs, and tail. ${ISOLATE_CLAUSE}`,
         outputs: [
           {
             id: 'arm_R_work',
             split: 'viewer_left',
+            graftUpperArmFrom: 'arm_R',
             name: 'Right Arm (Typing Work)',
             nameZh: '右手（工作打字）',
             group: 'body',
-            zIndex: 52,
+            zIndex: 42.1,
             pivot: [362, 505],
             meshCols: 10,
             meshRows: 12,
@@ -66,10 +67,11 @@ const POSE_JOBS = [
           {
             id: 'arm_L_work',
             split: 'viewer_right',
+            graftUpperArmFrom: 'arm_L',
             name: 'Left Arm (Typing Work)',
             nameZh: '左手（工作打字）',
             group: 'body',
-            zIndex: 53,
+            zIndex: 42.2,
             pivot: [502, 505],
             meshCols: 10,
             meshRows: 12,
@@ -78,6 +80,7 @@ const POSE_JOBS = [
       },
       {
         file: 'raw_prop_work_laptop.png',
+        minDustPixels: 200,
         prompt: `From the pose reference image, isolate ONLY the floating cute glowing lavender-and-sky-blue starlight holographic laptop / translucent cyber code panel and keyboard hovering in front of her waist. Completely erase the character, her arms, hands, sleeves, hair, and body. ${ISOLATE_CLAUSE}`,
         outputs: [
           {
@@ -86,7 +89,7 @@ const POSE_JOBS = [
             name: 'Holographic Starlight Laptop',
             nameZh: '星光全息筆電',
             group: 'accessory',
-            zIndex: 54,
+            zIndex: 42.3,
             pivot: [432, 640],
             meshCols: 8,
             meshRows: 8,
@@ -278,7 +281,7 @@ const POSE_JOBS = [
             name: 'Starlight Smartphone',
             nameZh: '星光智慧手機',
             group: 'accessory',
-            zIndex: 60,
+            zIndex: 42.4,
             pivot: [432, 605],
             meshCols: 6,
             meshRows: 6,
@@ -287,15 +290,16 @@ const POSE_JOBS = [
       },
       {
         file: 'raw_arms_phone.png',
-        prompt: `From the pose reference image, isolate ONLY both of her arms, hands, and ${SLEEVE_STYLE} holding the smartphone in front of her chest (from both shoulder seams to both hands). Completely erase the smartphone, head, hair, torso, skirt, legs, and tail. ${ISOLATE_CLAUSE}`,
+        prompt: `From the pose reference image, isolate ONLY both of her complete arms from the top of both bare shoulders all the way through the bare upper-arm skin, ${SLEEVE_STYLE}, and hands holding the smartphone (do NOT crop off the bare upper-arm skin between shoulder and lavender ruffle). Completely erase the smartphone, head, hair, torso, skirt, legs, and tail. ${ISOLATE_CLAUSE}`,
         outputs: [
           {
             id: 'arm_R_phone',
             split: 'viewer_left',
+            graftUpperArmFrom: 'arm_R',
             name: 'Right Arm (Holding Phone)',
             nameZh: '右手（雙手滑手機）',
             group: 'body',
-            zIndex: 61,
+            zIndex: 42.5,
             pivot: [362, 505],
             meshCols: 10,
             meshRows: 12,
@@ -303,10 +307,11 @@ const POSE_JOBS = [
           {
             id: 'arm_L_phone',
             split: 'viewer_right',
+            graftUpperArmFrom: 'arm_L',
             name: 'Left Arm (Holding Phone)',
             nameZh: '左手（雙手滑手機）',
             group: 'body',
-            zIndex: 62,
+            zIndex: 42.6,
             pivot: [502, 505],
             meshCols: 10,
             meshRows: 12,
@@ -639,6 +644,130 @@ function splitSideMask(src, mode) {
   return out;
 }
 
+/**
+ * Seamlessly grafts the base arm's bare upper-arm skin & shoulder contour (from `arm_R`/`arm_L`)
+ * underneath a pose arm whose AI isolation cropped off above the lavender ruffle cuff.
+ * Composites `posePartFull2x` OVER the grafted upper-arm skin so the new cuff cleanly overlaps
+ * the skin with zero seam, zero shoulder gap, and zero base-cuff leakage.
+ */
+function graftBaseUpperArmSkin(posePartFull2x, basePartId) {
+  const rig = JSON.parse(fs.readFileSync(RIG_PATH, 'utf8'));
+  const baseMeta = rig.parts.find((p) => p.id === basePartId);
+  if (!baseMeta) {
+    throw new Error(`Base arm part not found in rig.json: ${basePartId}`);
+  }
+  const basePath = path.join(ROOT, 'public', baseMeta.src.replace(/^\.\//, ''));
+  const basePng = PNG.sync.read(fs.readFileSync(basePath));
+  const bx0 = Math.round(baseMeta.bounds.x * SCALE_2X);
+  const by0 = Math.round(baseMeta.bounds.y * SCALE_2X);
+  const bw = basePng.width;
+  const bh = basePng.height;
+  const bd = basePng.data;
+
+  // Upper-arm skin lives strictly above logical y=538 (2x y=1076)
+  const maxSkinY = Math.min(bh, 1076 - by0);
+  if (maxSkinY <= 0) return posePartFull2x;
+
+  // 1. Seed warm peach/pink skin pixels from the base arm
+  const seed = new Uint8Array(bw * maxSkinY);
+  for (let y = 0; y < maxSkinY; y++) {
+    for (let x = 0; x < bw; x++) {
+      const i = (y * bw + x) * 4;
+      const a = bd[i + 3];
+      if (a < 40) continue;
+      const r = bd[i];
+      const g = bd[i + 1];
+      const b = bd[i + 2];
+      if (r >= 165 && g >= 115 && b >= 110 && r >= b + 5 && b <= r) {
+        seed[y * bw + x] = 1;
+      }
+    }
+  }
+
+  // 2. Keep only the largest connected component of upper-arm skin seeds
+  const visited = new Uint8Array(bw * maxSkinY);
+  const queue = new Int32Array(bw * maxSkinY);
+  let bestPixels = null;
+  for (let p = 0; p < bw * maxSkinY; p++) {
+    if (visited[p] || !seed[p]) continue;
+    let head = 0;
+    let tail = 0;
+    queue[tail++] = p;
+    visited[p] = 1;
+    while (head < tail) {
+      const cur = queue[head++];
+      const x = cur % bw;
+      const y = (cur - x) / bw;
+      if (x > 0 && !visited[cur - 1] && seed[cur - 1]) { visited[cur - 1] = 1; queue[tail++] = cur - 1; }
+      if (x + 1 < bw && !visited[cur + 1] && seed[cur + 1]) { visited[cur + 1] = 1; queue[tail++] = cur + 1; }
+      if (y > 0 && !visited[cur - bw] && seed[cur - bw]) { visited[cur - bw] = 1; queue[tail++] = cur - bw; }
+      if (y + 1 < maxSkinY && !visited[cur + bw] && seed[cur + bw]) { visited[cur + bw] = 1; queue[tail++] = cur + bw; }
+    }
+    if (!bestPixels || tail > bestPixels.length) {
+      bestPixels = queue.slice(0, tail);
+    }
+  }
+  if (!bestPixels || bestPixels.length === 0) return posePartFull2x;
+
+  // 3. Dilate by 6px (2x space = 3 logical px) to include the arm's dark contour outline
+  //    while rejecting lavender ruffle and white sleeve cloth pixels.
+  const graftMask = new Uint8Array(bw * maxSkinY);
+  const R = 6;
+  for (let k = 0; k < bestPixels.length; k++) {
+    const cur = bestPixels[k];
+    const sx = cur % bw;
+    const sy = (cur - sx) / bw;
+    for (let dy = -R; dy <= R; dy++) {
+      const ny = sy + dy;
+      if (ny < 0 || ny >= maxSkinY) continue;
+      for (let dx = -R; dx <= R; dx++) {
+        if (dx * dx + dy * dy > R * R) continue;
+        const nx = sx + dx;
+        if (nx < 0 || nx >= bw) continue;
+        const idx = ny * bw + nx;
+        if (graftMask[idx]) continue;
+        const i = idx * 4;
+        const a = bd[i + 3];
+        if (a === 0) continue;
+        const r = bd[i];
+        const g = bd[i + 1];
+        const b = bd[i + 2];
+        const isLavender = b > r + 2 && b > g + 6 && r > 115;
+        const isWhiteCloth = r > 215 && g > 210 && b > 215 && Math.abs(r - b) < 14;
+        if (!isLavender && !isWhiteCloth) {
+          graftMask[idx] = 1;
+        }
+      }
+    }
+  }
+
+  // 4. Composite posePartFull2x OVER grafted upper-arm skin in full 1728x2304 space
+  const out = new PNG({ width: posePartFull2x.width, height: posePartFull2x.height });
+  posePartFull2x.data.copy(out.data);
+  const od = out.data;
+  for (let y = 0; y < maxSkinY; y++) {
+    const ty = by0 + y;
+    if (ty < 0 || ty >= out.height) continue;
+    for (let x = 0; x < bw; x++) {
+      if (!graftMask[y * bw + x]) continue;
+      const tx = bx0 + x;
+      if (tx < 0 || tx >= out.width) continue;
+      const si = (y * bw + x) * 4;
+      const di = (ty * out.width + tx) * 4;
+      const ba = bd[si + 3] / 255;
+      if (ba <= 0) continue;
+      const pa = od[di + 3] / 255;
+      const outA = pa + ba * (1 - pa);
+      if (outA <= 0) continue;
+      od[di] = Math.round((od[di] * pa + bd[si] * ba * (1 - pa)) / outA);
+      od[di + 1] = Math.round((od[di + 1] * pa + bd[si + 1] * ba * (1 - pa)) / outA);
+      od[di + 2] = Math.round((od[di + 2] * pa + bd[si + 2] * ba * (1 - pa)) / outA);
+      od[di + 3] = Math.round(outA * 255);
+    }
+  }
+  return out;
+}
+
 function computeAlphaBounds(png, threshold = 16) {
   let minX = png.width;
   let minY = png.height;
@@ -844,9 +973,12 @@ async function runGenerate(onlySet, force) {
         console.log(`[ok]  ${layer.file}`);
       }
 
-      const cleaned = removeTinyDust(cleanGreenFringe(rawPng), 60);
+      const cleaned = removeTinyDust(cleanGreenFringe(rawPng), layer.minDustPixels ?? 60);
       for (const spec of layer.outputs) {
-        const partImg = splitSideMask(cleaned, spec.split);
+        let partImg = splitSideMask(cleaned, spec.split);
+        if (spec.graftUpperArmFrom) {
+          partImg = graftBaseUpperArmSkin(partImg, spec.graftUpperArmFrom);
+        }
         const meta = cropAndSavePart(partImg, spec);
         extracted[spec.id] = meta;
         console.log(

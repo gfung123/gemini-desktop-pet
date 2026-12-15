@@ -40,6 +40,64 @@ test('gemini rig manifest parses cleanly with 50 base + 14 pose/prop/fx part fil
   }
 });
 
+test('all pose arm variants cover their shoulder pivot and work/phone layers stay behind side hair', async () => {
+  const { PNG } = await import('pngjs');
+  const rigPath = path.join(ROOT, 'public', 'characters', 'gemini', 'rig.json');
+  const raw = JSON.parse(fs.readFileSync(rigPath, 'utf8'));
+  const manifest = parseRigManifest(raw, 'gemini');
+  const byId = new Map(manifest.parts.map((p) => [p.id, p]));
+
+  const poseArmIds = ALL_POSE_LAYER_IDS.filter((id) => id.startsWith('arm_L_') || id.startsWith('arm_R_'));
+  assert.ok(poseArmIds.length >= 6, 'Expected pose arm variants in ALL_POSE_LAYER_IDS');
+
+  for (const armId of poseArmIds) {
+    const part = byId.get(armId);
+    assert.ok(part, `Missing pose arm part: ${armId}`);
+    const [pivotX, pivotY] = part.pivot;
+    assert.ok(
+      part.bounds.y <= pivotY,
+      `${armId} bounds.y (${part.bounds.y}) must reach at or above shoulder pivotY (${pivotY}) to avoid detached arms`
+    );
+    assert.ok(
+      part.bounds.x <= pivotX && part.bounds.x + part.bounds.w >= pivotX,
+      `${armId} horizontal bounds [${part.bounds.x}, ${part.bounds.x + part.bounds.w}] must span shoulder pivotX (${pivotX})`
+    );
+
+    const fullPath = path.join(ROOT, 'public', part.src.replace(/^\.\//, ''));
+    const png = PNG.sync.read(fs.readFileSync(fullPath));
+    const maxRowAtPivot = Math.min(
+      png.height,
+      Math.max(1, Math.ceil(((pivotY - part.bounds.y + 4) / part.bounds.h) * png.height))
+    );
+    let opaqueNearShoulder = 0;
+    for (let y = 0; y < maxRowAtPivot; y++) {
+      for (let x = 0; x < png.width; x++) {
+        if (png.data[(y * png.width + x) * 4 + 3] > 64) opaqueNearShoulder++;
+      }
+    }
+    assert.ok(
+      opaqueNearShoulder >= 200,
+      `${armId} must contain solid upper-arm shoulder bridge pixels at/above pivotY=${pivotY} (found ${opaqueNearShoulder})`
+    );
+  }
+
+  const skirtZ = byId.get('skirt_pleated').zIndex;
+  const hairSideMinZ = Math.min(byId.get('hair_side_R').zIndex, byId.get('hair_side_L').zIndex);
+  for (const id of ['arm_R_work', 'arm_L_work', 'prop_work_laptop', 'prop_phone', 'arm_R_phone', 'arm_L_phone']) {
+    const z = byId.get(id).zIndex;
+    assert.ok(z > skirtZ, `${id} (z=${z}) must render above skirt_pleated (z=${skirtZ})`);
+    assert.ok(z < hairSideMinZ, `${id} (z=${z}) must render behind hair_side_R/L (z=${hairSideMinZ})`);
+  }
+  assert.ok(
+    byId.get('prop_work_laptop').zIndex > Math.max(byId.get('arm_R_work').zIndex, byId.get('arm_L_work').zIndex),
+    'prop_work_laptop must render in front of work arms'
+  );
+  assert.ok(
+    byId.get('prop_phone').zIndex < Math.min(byId.get('arm_R_phone').zIndex, byId.get('arm_L_phone').zIndex),
+    'prop_phone must render behind phone-holding hands'
+  );
+});
+
 test('generated app icon (.ico) and tray icon (.png) exist with valid headers', () => {
   const icoPath = path.join(ROOT, 'build', 'icon.ico');
   const trayPath = path.join(ROOT, 'public', 'tray-icon.png');
