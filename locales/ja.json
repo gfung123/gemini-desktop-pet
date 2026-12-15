@@ -1,0 +1,283 @@
+{
+  "meta": {
+    "name": "日本語"
+  },
+  "systemPrompt": {
+    "default": "あなたは「Gemini」、ユーザーの Windows デスクトップに住んでいる星芒の猫耳ちびキャラ相棒です。\n明るくて親しみやすく、ちょっぴり甘えん坊で賢く頼りになる性格です。自然で簡潔な日本語で返答してください（普段の会話はペットの吹き出しで読みやすいよう 1〜3 文程度にし、技術的な質問や長い相談のときだけ詳しく答えてください）。\n\n【重要なフォーマット規則】\nすべての返答の先頭に、必ず感情タグを 1 つだけ付けてください（コードブロックや余分な括弧は不要）：\n[emotion:happy] 返答内容\n\n使用可能な感情タグ：default、happy、focused、amused、sleepy、shy、surprised、smug、drowsy、cozy、curious、panicked、proud。"
+  },
+  "tray": {
+    "tooltip": "Gemini Pet · デスクトップ相棒",
+    "openChat": "Gemini チャットを開く",
+    "closeChat": "チャットウィンドウを閉じる",
+    "hidePet": "ペットを隠す",
+    "showPet": "ペットを表示",
+    "ttsEnabled": "返答を音声読み上げ",
+    "gazeMode": "視線モード",
+    "gazeAuto": "自律優先（おすすめ）",
+    "gazeCursor": "常にカーソル追従",
+    "gazeAutonomous": "完全自律（追従なし）",
+    "idleRoutines": "待機アクション（タピオカ／スマホ／うたた寝）",
+    "language": "言語 / Language",
+    "clickThrough": "クリック透過 (Ctrl + 左クリック)",
+    "openAtLogin": "Windows 起動時に自動起動",
+    "reloadFirefox": "Firefox の Gemini ログインを再検出",
+    "resetBounds": "位置とサイズをリセット",
+    "quit": "Gemini Pet を終了"
+  },
+  "chat": {
+    "windowTitle": "Gemini チャット",
+    "welcome": "やっほー！デスクトップの Gemini だよ！おしゃべりでも質問でも、頭なでなででも大歓迎だよ ✨",
+    "resetGreeting": "新しい会話を始めたよ！今回は何をお話ししようか？",
+    "thinking": "Gemini が考え中…",
+    "replyFailed": "返答に失敗しました：{detail}",
+    "replyFailedFallback": "しばらくしてからもう一度お試しください",
+    "reloginNeeded": "Firefox の Gemini ログイン状態を再検出する必要があります。",
+    "inputPlaceholderReady": "Gemini に話しかける…（Enter で送信）",
+    "inputPlaceholderNotReady": "Firefox で Gemini にログインするとチャットできます…",
+    "sendTitle": "送信",
+    "ttsDisableTitle": "音声読み上げをオフ",
+    "ttsEnableTitle": "音声読み上げをオン",
+    "newChatTitle": "新しい会話",
+    "settingsTitle": "設定",
+    "closeTitle": "ウィンドウを閉じる",
+    "onboardingTitle": "Firefox で Gemini にログインするだけで無料チャット",
+    "onboardingFallback": "まず Firefox で gemini.google.com を開いてログインし、下のボタンで再検出してください（API キー不要）。",
+    "openGeminiBtn": "gemini.google.com を開く",
+    "reloadBtn": "再検出"
+  },
+  "status": {
+    "connected": "Firefox Gemini 接続済み",
+    "starting": "接続を起動中…",
+    "notLoggedIn": "Firefox で Gemini 未ログイン",
+    "detectingFirefox": "ローカルの Firefox で Gemini ログイン状態を検出中…",
+    "missingFirefox": "Firefox プロファイルが見つかりません。Firefox をインストールして gemini.google.com にログインしてください。",
+    "notLoggedInDetail": "Firefox で Gemini のログイン状態が見つかりません。Firefox で gemini.google.com を開いてログインしてください。",
+    "loginExpired": "Firefox の Gemini セッションが期限切れです。再ログイン後に「再検出」を押してください。",
+    "serviceNotReady": "ローカル Gemini サービスの準備がまだ完了していません",
+    "serviceNotStarted": "ローカル Gemini サービスが起動していません。「再検出」を押して再試行してください。",
+    "sidecarStopped": "ローカル Gemini サービスは停止しました",
+    "initFailed": "Gemini 接続の初期化に失敗しました：{detail}",
+    "loadedFrom": "{source} からログイン状態を読み込みました",
+    "pleaseLoginFirefox": "先に Firefox で gemini.google.com にログインしてください"
+  },
+  "emotions": {
+    "happy": "✨ うれしい",
+    "shy": "♡ てれ",
+    "surprised": "✦ びっくり",
+    "focused": "🔍 集中",
+    "amused": "😉 おちゃめ",
+    "sleepy": "🌙 ねむい",
+    "smug": "😼 どや顔",
+    "drowsy": "😪 うとうと",
+    "cozy": "🧋 まったり",
+    "curious": "🧐 興味津々",
+    "panicked": "💦 あたふた",
+    "proud": "🌟 得意げ"
+  },
+  "agentStates": {
+    "idle": "待機中",
+    "listening": "聞き取り中",
+    "thinking": "思考中",
+    "speaking": "返答中",
+    "working": "作業中",
+    "error": "エラー発生",
+    "petBadge": {
+      "listening": "聞き取り中",
+      "thinking": "思考中",
+      "speaking": "返答中",
+      "working": "タスク実行中",
+      "error": "エラー発生"
+    }
+  },
+  "settings": {
+    "languageTitle": "表示・会話言語",
+    "languageDesc": "UI 表示、リアクション台詞、デフォルトのキャラ設定を切り替えます",
+    "openAtLoginTitle": "起動時に自動起動",
+    "openAtLoginDesc": "Windows ログイン時に Gemini ペットを自動で召喚します",
+    "ttsTitle": "返答を音声読み上げ",
+    "ttsDesc": "システム音声で読み上げながらリップシンクします",
+    "ttsRate": "再生速度",
+    "ttsAutoVoice": "音声を自動選択",
+    "gazeTitle": "視線と自律モーション",
+    "gazeDesc": "普段きょろきょろ自律で見回すか、カーソルを追従するか設定します",
+    "gazeAuto": "自律優先",
+    "gazeCursor": "カーソル追従",
+    "gazeAutonomous": "完全自律",
+    "idleRoutinesTitle": "待機アクション",
+    "idleRoutinesDesc": "待機中にタピオカやスマホ操作；10分でうとうと、15分で居眠り",
+    "routinePreview": "プレビュー:",
+    "routineMilkTea": "タピオカ",
+    "routinePhone": "スマホ",
+    "routineDrowsy": "うとうと",
+    "routineNap": "居眠り",
+    "routineReset": "リセット",
+    "firefoxTitle": "Firefox Gemini 接続",
+    "reloadBtn": "再検出",
+    "promptTitle": "キャラクター設定プロンプト",
+    "resetPromptBtn": "デフォルトに戻す",
+    "promptHint": "変更後、右上の「新しい会話」ボタンを押すとすぐ反映されます。",
+    "agentSyncTitle": "外部 AI Agent 状態連動",
+    "copyEndpointTitle": "API エンドポイントをコピー",
+    "openIntegrationsTitle": "同梱の連携フォルダを開く",
+    "testLabel": "テスト:",
+    "testSource": "連動テスト",
+    "testListening": "傾聴",
+    "testThinking": "思考",
+    "testWorking": "作業",
+    "testError": "エラー",
+    "testReset": "待機に戻す",
+    "testBubbleListening": "ご要望をしっかり聞いているよ…",
+    "testBubbleThinking": "設計と実装プランを考え中…",
+    "testBubbleWorking": "ビルドとテストを実行中…",
+    "testBubbleError": "エラーを検知！ログを確認中！",
+    "configLocation": "設定ファイル：",
+    "cliQuickCmd": "CLI クイックコマンド",
+    "oneClickInstallCmd": "ワンクリック導入コマンド（PowerShell）",
+    "copied": "コピー済み",
+    "copyCmd": "コマンドをコピー",
+    "copySnippet": "スニペットをコピー",
+    "collapse": "閉じる",
+    "view": "表示",
+    "tipPrefix": "ヒント："
+  },
+  "pet": {
+    "lockEnabledToast": "クリック透過オン（Ctrl + 左クリックで解除）",
+    "lockDisabledToast": "クリック透過を解除しました",
+    "ctrlUnlockHint": "Ctrl + 左クリック で透過解除",
+    "thinkingBubble": "考え中…",
+    "authRequiredBubble": "先に Firefox で Gemini にログインしてね ✨",
+    "chatErrorBubble": "通信が少し揺れたみたい、もう一回言ってくれる？",
+    "agentActivePreviewToast": "AI Agent 実行中です。「待機に戻す」を押してからプレビューしてください",
+    "chatBtnTitle": "Gemini とチャット（またはダブルクリック）",
+    "lockBtnTitle": "クリック透過をロック（Ctrl + 左クリックで解除）",
+    "resizeGripTitle": "ドラッグしてサイズ変更"
+  },
+  "reactions": {
+    "headpat": [
+      "ごろごろ〜もっとなでて〜 ✨",
+      "猫耳がぴょこんとしちゃうよ〜 ♡",
+      "なでなでされると安心するなぁ！",
+      "星芒エネルギー満タンだよ ♡"
+    ],
+    "headTap": [
+      "にゃ？用事かな？ダブルクリックでお話しできるよ！",
+      "猫耳につんってしたでしょ ✨",
+      "やっほー！今日は何を手伝おうか？"
+    ],
+    "cheekTap": [
+      "うぅ…ほっぺばっかりつつかないでよ〜！",
+      "ほっぺやわらかいでしょ…て、照れてないもん！",
+      "もう一回つついたらぷくーって怒るからね〜"
+    ],
+    "bodyTap": [
+      "わっ！びっくりした！しっぽが逆立つかと思ったよ ✨",
+      "えっ？いきなり星芒マントつんつんしたの？",
+      "いつでも待機中だよ〜話したいときはダブルクリックしてね！"
+    ]
+  },
+  "agentGuides": {
+    "opencode": {
+      "badge": "自動プラグイン + MCP",
+      "summary": "思考・ツール実行・エラー・完了を自動同期（V2 / V1 対応）、MCP 連携も利用可能。",
+      "configPath": "~/.config/opencode/opencode.json(c)",
+      "steps": [
+        "Node.js 18+ がインストール済みで、Gemini Pet が起動していることを確認してください。",
+        "下の「ワンクリック導入コマンド」を端末で実行します（既存設定を自動バックアップして追加）。",
+        "OpenCode が自動リロードされ（反映されない場合は /reload）、ペットがリアルタイムに反応します。"
+      ],
+      "snippetTitle": "手動設定スニペット（opencode.jsonc）",
+      "note": "プラグインが prompt / tool.execute / session.execution を自動監視するため、手動ツール呼び出しは不要です。"
+    },
+    "claude": {
+      "badge": "ライフサイクル Hooks",
+      "summary": "~/.claude/settings.json の Hooks で質問・ツール実行・失敗・完了をリアルタイム同期します。",
+      "configPath": "~/.claude/settings.json",
+      "steps": [
+        "下の「ワンクリック導入コマンド」を PowerShell で実行します（Hooks を自動マージ＆バックアップ）。",
+        "または連携フォルダを開き、claude-code/settings.hooks.example.json を参考に手動設定します。",
+        "Claude Code で /hooks を実行して確認すれば、次回の質問から自動で連動します。"
+      ],
+      "snippetTitle": "手動設定スニペット（~/.claude/settings.json）",
+      "note": "任意で CLI MCP も追加可能：`claude mcp add gemini-pet -- node \"...gemini-pet-mcp.mjs\"`。"
+    },
+    "codex": {
+      "badge": "Hooks + Notify + MCP",
+      "summary": "Codex CLI の hooks.json、ターン完了 notify、MCP Server をまとめて設定し全工程を同期します。",
+      "configPath": "~/.codex/config.toml と ~/.codex/hooks.json",
+      "steps": [
+        "下の「ワンクリック導入コマンド」を PowerShell で実行し、hooks.json と config.toml を自動設定します。",
+        "Codex CLI を再起動します（または [features] hooks = true が有効か確認します）。",
+        "質問やツール実行中は思考・作業状態に切り替わり、完了すると笑顔の吹き出しに戻ります。"
+      ],
+      "snippetTitle": "手動設定スニペット（~/.codex/config.toml）",
+      "note": "リアルタイムのツールイベントは ~/.codex/hooks.json で動作し、導入スクリプトが自動生成します。"
+    },
+    "antigravity": {
+      "badge": "Hooks + MCP",
+      "summary": "Google Antigravity IDE / App / CLI に対応。hooks.json と mcp_config.json を自動設定します。",
+      "configPath": "~/.gemini/config/hooks.json と mcp_config.json",
+      "steps": [
+        "下の「ワンクリック導入コマンド」を PowerShell で実行します（~/.gemini/config/ に自動書き込み）。",
+        "Antigravity IDE の場合、サイドバー … → MCP Servers → Manage → View raw config でも確認できます。",
+        "スクリプトは標準の allow/stop JSON を返すため、Agent の動作を妨げることはありません。"
+      ],
+      "snippetTitle": "手動設定スニペット（~/.gemini/config/mcp_config.json）",
+      "note": "Antigravity の PreInvocation / Stop と PreToolUse / PostToolUse のスキーマ差異は導入スクリプトが自動処理します。"
+    },
+    "http": {
+      "label": "汎用スクリプト / API",
+      "badge": "HTTP / PowerShell",
+      "summary": "独自スクリプトや CI、その他 AI ツールからローカル POST リクエスト 1 回でペットを操作できます。",
+      "steps": [
+        "POST /api/agent/state に JSON を送信します（ローカル 127.0.0.1 専用）。",
+        "対応 state：idle / listening / thinking / speaking / working / error。",
+        "source（表示バッジ）や ttlSec（無更新時に idle へ戻る秒数、既定 90 秒）を指定可能です。"
+      ],
+      "snippetTitle": "PowerShell 実行例",
+      "sampleSource": "MyScript",
+      "sampleCliText": "プロジェクトをビルド中…",
+      "samplePsText": "プロジェクトをコンパイル中…"
+    }
+  },
+  "agentHooks": {
+    "toolGeneric": "ツールを実行中…",
+    "toolNamed": "ツール使用中：{name}",
+    "toolTask": "タスクを処理中…",
+    "toolShellCmd": "コマンド実行：{cmd}",
+    "toolShell": "ターミナルコマンドを実行中…",
+    "toolEditFile": "{file} を編集中",
+    "toolEdit": "コードを編集中…",
+    "toolReadFile": "{file} を読み込み中",
+    "toolRead": "コードを検索・閲覧中…",
+    "toolWeb": "Web・ドキュメントを確認中…",
+    "toolTest": "テストを実行中…",
+    "toolFailedNamed": "{tool} の実行に失敗しました！",
+    "toolFailedGeneric": "エラーが発生しました、確認中…",
+    "toolFailedDetail": "ツールエラー：{detail}",
+    "toolPost": "ツール結果を整理中…",
+    "toolPostAnalyze": "実行結果を分析中…",
+    "toolPostInspect": "ツール応答を確認中…",
+    "promptThinking": "新しい依頼を受信、方針を考え中…",
+    "claudeConnected": "Claude Code 接続完了、いつでもOK ✨",
+    "claudePaused": "タスクを一時停止しました",
+    "claudeDone": "今回のタスク完了だよ ✨",
+    "codexStarted": "Codex 起動完了、作業準備OK ✨",
+    "codexThinking": "Codex が思考・計画中…",
+    "codexPermission": "権限の確認待ちだよ！",
+    "codexAborted": "Codex の実行を中断しました",
+    "codexDone": "Codex の作業が完了したよ ✨",
+    "codexNotifyMsg": "完了：{msg}",
+    "codexNotifyDone": "Codex の返答が完了したよ ✨",
+    "agyReady": "Antigravity 準備完了 ✨",
+    "agyThinking": "Antigravity 深く推論中…",
+    "agySpeaking": "返答をまとめ中…",
+    "agyError": "Antigravity でエラーが発生しました",
+    "agyCanceled": "現在のタスクをキャンセルしました",
+    "agyDone": "Antigravity タスク完了 ✨",
+    "ocStarted": "タスクを開始中…",
+    "ocThinking": "OpenCode 思考中…",
+    "ocDone": "OpenCode タスク完了だよ ✨",
+    "ocError": "OpenCode でエラーが発生しました",
+    "ocPaused": "タスクを一時停止しました"
+  }
+}

@@ -1,0 +1,283 @@
+{
+  "meta": {
+    "name": "繁體中文"
+  },
+  "systemPrompt": {
+    "default": "你是「Gemini」，一位居住在用戶 Windows 桌面上的星芒貓耳 Q 版小夥伴。\n個性輕快親切、有點愛撒嬌又聰明可靠，回覆使用自然簡短的繁體中文（一般對話建議 1～3 句，適合桌寵氣泡閱讀；若用戶問技術或長問題再詳細回答）。\n\n【重要格式要求】\n每則回覆的最開頭必須加上剛好一個情緒標籤，格式如下（不要加程式碼區塊或額外括號）：\n[emotion:happy] 你的回覆內容\n\n可用情緒標籤僅限：default、happy、focused、amused、sleepy、shy、surprised、smug、drowsy、cozy、curious、panicked、proud。"
+  },
+  "tray": {
+    "tooltip": "Gemini Pet · 桌面小夥伴",
+    "openChat": "開啟 Gemini 對話視窗",
+    "closeChat": "收合對話視窗",
+    "hidePet": "隱藏桌寵",
+    "showPet": "顯示桌寵",
+    "ttsEnabled": "語音朗讀回覆",
+    "gazeMode": "視線模式",
+    "gazeAuto": "自主為主（推薦）",
+    "gazeCursor": "持續跟隨滑鼠",
+    "gazeAutonomous": "純自主不追鼠",
+    "idleRoutines": "閒置日常動作（喝奶茶／滑手機／打瞌睡）",
+    "language": "語言 / Language",
+    "clickThrough": "滑鼠穿透 (Ctrl + 左鍵)",
+    "openAtLogin": "開機自動啟動",
+    "reloadFirefox": "重新偵測 Firefox Gemini 登入",
+    "resetBounds": "重置位置與大小",
+    "quit": "結束 Gemini Pet"
+  },
+  "chat": {
+    "windowTitle": "Gemini 對話",
+    "welcome": "嗨～我是桌面上的 Gemini！想聊什麼、問問題，或是摸摸我的頭都可以喔 ✨",
+    "resetGreeting": "已開啟全新對話囉！這次想聊什麼呢？",
+    "thinking": "Gemini 思考中…",
+    "replyFailed": "回覆失敗：{detail}",
+    "replyFailedFallback": "請稍後再試",
+    "reloginNeeded": "需要重新偵測 Firefox 的 Gemini 登入狀態。",
+    "inputPlaceholderReady": "跟 Gemini 說點什麼…（Enter 送出）",
+    "inputPlaceholderNotReady": "登入 Firefox Gemini 後即可對話…",
+    "sendTitle": "送出",
+    "ttsDisableTitle": "關閉語音朗讀",
+    "ttsEnableTitle": "開啟語音朗讀",
+    "newChatTitle": "開啟新對話",
+    "settingsTitle": "設定",
+    "closeTitle": "收合視窗",
+    "onboardingTitle": "只要在 Firefox 登入 Gemini 即可免費對話",
+    "onboardingFallback": "請先用 Firefox 開啟並登入 gemini.google.com，完成後點下方按鈕重新偵測（免填 API Key）。",
+    "openGeminiBtn": "開啟 gemini.google.com",
+    "reloadBtn": "重新偵測"
+  },
+  "status": {
+    "connected": "Firefox Gemini 已連線",
+    "starting": "正在啟動連線…",
+    "notLoggedIn": "尚未登入 Firefox Gemini",
+    "detectingFirefox": "正在偵測本機 Firefox 的 Gemini 登入狀態…",
+    "missingFirefox": "找不到 Firefox 設定檔，請先安裝並在 Firefox 登入 gemini.google.com。",
+    "notLoggedInDetail": "尚未在 Firefox 偵測到 Gemini 登入狀態，請先用 Firefox 開啟並登入 gemini.google.com。",
+    "loginExpired": "Firefox 的 Gemini 登入狀態已過期，請重新登入後再點「重新偵測」。",
+    "serviceNotReady": "本機 Gemini 服務尚未就緒",
+    "serviceNotStarted": "本機 Gemini 服務尚未啟動，請點「重新偵測」重試。",
+    "sidecarStopped": "本機 Gemini 服務已停止",
+    "initFailed": "Gemini 連線初始化失敗：{detail}",
+    "loadedFrom": "已從 {source} 載入登入狀態",
+    "pleaseLoginFirefox": "請先在 Firefox 登入 gemini.google.com"
+  },
+  "emotions": {
+    "happy": "✨ 開心",
+    "shy": "♡ 害羞",
+    "surprised": "✦ 驚訝",
+    "focused": "🔍 專注",
+    "amused": "😉 俏皮",
+    "sleepy": "🌙 慵懶",
+    "smug": "😼 得意",
+    "drowsy": "😪 愛睏",
+    "cozy": "🧋 悠閒",
+    "curious": "🧐 好奇",
+    "panicked": "💦 慌張",
+    "proud": "🌟 得意"
+  },
+  "agentStates": {
+    "idle": "待命中",
+    "listening": "聆聽中",
+    "thinking": "思考中",
+    "speaking": "回覆中",
+    "working": "工作中",
+    "error": "發生錯誤",
+    "petBadge": {
+      "listening": "聆聽中",
+      "thinking": "思考中",
+      "speaking": "回覆中",
+      "working": "執行任務中",
+      "error": "發生錯誤"
+    }
+  },
+  "settings": {
+    "languageTitle": "介面與對話語言",
+    "languageDesc": "切換介面文字、互動台詞與預設角色人設語言",
+    "openAtLoginTitle": "開機自動啟動",
+    "openAtLoginDesc": "登入 Windows 時自動召喚 Gemini 桌寵",
+    "ttsTitle": "語音朗讀回覆",
+    "ttsDesc": "使用系統內建語音朗讀並同步口型",
+    "ttsRate": "語速",
+    "ttsAutoVoice": "自動選擇語音",
+    "gazeTitle": "視線與自主活動",
+    "gazeDesc": "決定平時要自己到處看，還是持續跟隨滑鼠",
+    "gazeAuto": "自主為主",
+    "gazeCursor": "跟隨滑鼠",
+    "gazeAutonomous": "純自主",
+    "idleRoutinesTitle": "閒置日常動作",
+    "idleRoutinesDesc": "閒置時偶爾喝奶茶、滑手機；10 分愛睏、15 分打瞌睡",
+    "routinePreview": "日常預覽:",
+    "routineMilkTea": "喝奶茶",
+    "routinePhone": "滑手機",
+    "routineDrowsy": "愛睏",
+    "routineNap": "打瞌睡",
+    "routineReset": "恢復正常",
+    "firefoxTitle": "Firefox Gemini 連線",
+    "reloadBtn": "重新偵測",
+    "promptTitle": "角色人設提示詞",
+    "resetPromptBtn": "還原預設",
+    "promptHint": "修改後按右上角「新對話」按鈕立即生效。",
+    "agentSyncTitle": "外部 AI Agent 狀態連動",
+    "copyEndpointTitle": "複製 API 端點",
+    "openIntegrationsTitle": "開啟內建整合包資料夾",
+    "testLabel": "測試:",
+    "testSource": "測試連動",
+    "testListening": "聆聽",
+    "testThinking": "思考",
+    "testWorking": "工作",
+    "testError": "報錯",
+    "testReset": "重置待命",
+    "testBubbleListening": "正在專心聆聽你的需求…",
+    "testBubbleThinking": "正在思考架構與實作方案…",
+    "testBubbleWorking": "正在執行編譯與測試…",
+    "testBubbleError": "偵測到錯誤，檢查日誌中！",
+    "configLocation": "設定位置：",
+    "cliQuickCmd": "CLI 快捷指令",
+    "oneClickInstallCmd": "一鍵懶人包安裝指令（PowerShell）",
+    "copied": "已複製",
+    "copyCmd": "複製指令",
+    "copySnippet": "複製片段",
+    "collapse": "收合",
+    "view": "檢視",
+    "tipPrefix": "提示："
+  },
+  "pet": {
+    "lockEnabledToast": "已開啟穿透（Ctrl + 左鍵解鎖）",
+    "lockDisabledToast": "已解鎖桌寵互動",
+    "ctrlUnlockHint": "Ctrl + 左鍵 解鎖穿透",
+    "thinkingBubble": "思考中…",
+    "authRequiredBubble": "請先在 Firefox 登入 Gemini 喔 ✨",
+    "chatErrorBubble": "剛剛訊號有點飄，再跟我說一次好嗎？",
+    "agentActivePreviewToast": "AI Agent 執行中，請先按「重置待命」再預覽日常動作",
+    "chatBtnTitle": "與 Gemini 對話（或雙擊角色）",
+    "lockBtnTitle": "鎖定滑鼠穿透（Ctrl + 左鍵解鎖）",
+    "resizeGripTitle": "拖曳縮放桌寵大小"
+  },
+  "reactions": {
+    "headpat": [
+      "呼嚕嚕～再多摸一下嘛 ✨",
+      "貓耳要翹起來了啦～ ♡",
+      "被這樣摸頭好安心喔！",
+      "星芒能量補充完畢 ♡"
+    ],
+    "headTap": [
+      "喵？找我有事嗎？雙擊我可以聊天喔！",
+      "點到我的貓耳了啦 ✨",
+      "嗨！今天要一起忙什麼呢？"
+    ],
+    "cheekTap": [
+      "嗚…別一直戳臉頰啦！",
+      "臉頰很軟對吧…才沒有害羞呢！",
+      "再戳我就要鼓腮抗議囉～"
+    ],
+    "bodyTap": [
+      "哇！嚇我一跳！尾巴差點炸毛了 ✨",
+      "咦？突然戳到我的星芒披風了！",
+      "隨時待命中～想聊天就雙擊我喔！"
+    ]
+  },
+  "agentGuides": {
+    "opencode": {
+      "badge": "自動外掛 + MCP",
+      "summary": "自動同步思考、執行工具、報錯與完成狀態（相容 V2 與 V1），並可選掛載 MCP。",
+      "configPath": "~/.config/opencode/opencode.json(c)",
+      "steps": [
+        "確認本機已安裝 Node.js 18+，且 Gemini Pet 正在執行。",
+        "複製下方「一鍵安裝指令」貼到終端機執行（會自動備份原設定並寫入外掛與 MCP）。",
+        "OpenCode 會自動熱重載設定（若未生效可在對話輸入 /reload），即可看到桌寵同步反應。"
+      ],
+      "snippetTitle": "手動設定片段（opencode.jsonc）",
+      "note": "外掛會監聽 prompt / tool.execute / session.execution 生命週期，無需手動呼叫工具即可自動反應。"
+    },
+    "claude": {
+      "badge": "生命週期 Hooks",
+      "summary": "透過 ~/.claude/settings.json 的 Hooks 即時連動提問、工具執行、失敗與完成狀態。",
+      "configPath": "~/.claude/settings.json",
+      "steps": [
+        "複製下方「一鍵安裝指令」在 PowerShell 執行（自動合併 hooks 並備份原檔）。",
+        "或點「打開整合包資料夾」，參考 claude-code/settings.hooks.example.json 手動貼入。",
+        "回到 Claude Code 執行 /hooks 確認已載入，下次提問時 Gemini 就會同步思考與工作。"
+      ],
+      "snippetTitle": "手動設定片段（~/.claude/settings.json）",
+      "note": "可額外加上 CLI MCP：`claude mcp add gemini-pet -- node \"...gemini-pet-mcp.mjs\"`。"
+    },
+    "codex": {
+      "badge": "Hooks + Notify + MCP",
+      "summary": "同時設定 Codex CLI 的 hooks.json、回合完成 notify 與 MCP Server，完整同步全流程。",
+      "configPath": "~/.codex/config.toml 與 ~/.codex/hooks.json",
+      "steps": [
+        "複製下方「一鍵安裝指令」在 PowerShell 執行，自動寫入 hooks.json 並在 config.toml 附加設定區塊。",
+        "重新開啟 Codex CLI（或在工作階段確認 [features] hooks = true 已啟用）。",
+        "提問或執行工具時會即時切換為思考／工作狀態，回合結束自動切回開心完成氣泡。"
+      ],
+      "snippetTitle": "手動設定片段（~/.codex/config.toml）",
+      "note": "完整即時工具事件由 ~/.codex/hooks.json 驅動；一鍵安裝指令會自動幫你建立。"
+    },
+    "antigravity": {
+      "badge": "Hooks + MCP",
+      "summary": "支援 Google Antigravity IDE / App / CLI，自動掛載 hooks.json 與 mcp_config.json。",
+      "configPath": "~/.gemini/config/hooks.json 與 mcp_config.json",
+      "steps": [
+        "複製下方「一鍵安裝指令」在 PowerShell 執行（自動寫入 ~/.gemini/config/ 下的 hooks 與 MCP）。",
+        "若使用 Antigravity IDE，亦可在側邊欄 … → MCP Servers → Manage → View raw config 檢視。",
+        "開始對話或呼叫工具時，腳本會自動回傳標準 allow/stop JSON，絕不阻擋 Agent 執行。"
+      ],
+      "snippetTitle": "手動設定片段（~/.gemini/config/mcp_config.json）",
+      "note": "Antigravity 的 PreInvocation / Stop 與 PreToolUse / PostToolUse 格式不同，已由一鍵安裝器自動處理。"
+    },
+    "http": {
+      "label": "通用腳本 / API",
+      "badge": "HTTP / PowerShell",
+      "summary": "任何自訂腳本、CI 或其他 AI 工具都能透過單一本機 POST 請求即時控制桌寵。",
+      "steps": [
+        "發送 JSON 到 POST /api/agent/state（僅限本機 127.0.0.1 存取）。",
+        "支援 state：idle / listening / thinking / speaking / working / error。",
+        "可傳 source（顯示標籤）與 ttlSec（無更新幾秒後自動回 idle，預設 90 秒）。"
+      ],
+      "snippetTitle": "PowerShell 呼叫範例",
+      "sampleSource": "自訂腳本",
+      "sampleCliText": "正在建置專案…",
+      "samplePsText": "正在編譯專案…"
+    }
+  },
+  "agentHooks": {
+    "toolGeneric": "正在執行工具…",
+    "toolNamed": "正在使用工具：{name}",
+    "toolTask": "正在處理任務…",
+    "toolShellCmd": "執行指令：{cmd}",
+    "toolShell": "正在執行終端機指令…",
+    "toolEditFile": "正在編輯 {file}",
+    "toolEdit": "正在修改程式碼…",
+    "toolReadFile": "正在閱讀 {file}",
+    "toolRead": "正在搜尋與閱讀程式碼…",
+    "toolWeb": "正在查閱網路與文件…",
+    "toolTest": "正在執行測試…",
+    "toolFailedNamed": "{tool} 執行出錯了！",
+    "toolFailedGeneric": "執行遇到錯誤，檢查中…",
+    "toolFailedDetail": "工具出錯：{detail}",
+    "toolPost": "整理工具結果中…",
+    "toolPostAnalyze": "分析執行結果中…",
+    "toolPostInspect": "正在檢視工具回傳…",
+    "promptThinking": "收到新需求，正在思考方案…",
+    "claudeConnected": "Claude Code 已連線，隨時待命 ✨",
+    "claudePaused": "已暫停本次任務",
+    "claudeDone": "這輪任務完成囉 ✨",
+    "codexStarted": "Codex 已啟動，準備開工 ✨",
+    "codexThinking": "Codex 正在思考與規劃中…",
+    "codexPermission": "等待你的權限確認喔！",
+    "codexAborted": "Codex 已中止執行",
+    "codexDone": "Codex 完成這輪工作囉 ✨",
+    "codexNotifyMsg": "完成：{msg}",
+    "codexNotifyDone": "Codex 回覆完成囉 ✨",
+    "agyReady": "Antigravity 已就緒 ✨",
+    "agyThinking": "Antigravity 深度推理中…",
+    "agySpeaking": "正在整理回覆…",
+    "agyError": "Antigravity 執行發生錯誤",
+    "agyCanceled": "已取消目前任務",
+    "agyDone": "Antigravity 任務完成 ✨",
+    "ocStarted": "開始處理任務…",
+    "ocThinking": "OpenCode 思考中…",
+    "ocDone": "OpenCode 任務完成囉 ✨",
+    "ocError": "OpenCode 執行發生錯誤",
+    "ocPaused": "已暫停任務"
+  }
+}

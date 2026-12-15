@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const { WebSocketServer } = require('ws');
+const { DEFAULT_LOCALE, resolveLocale, t } = require('./i18n.cjs');
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -164,6 +165,7 @@ function createLocalServer(options) {
     sidecarClient,
     onPetEvent = () => {},
     getSystemPrompt = () => '',
+    getLocale = () => DEFAULT_LOCALE,
     allowedOrigins = [],
   } = options || {};
 
@@ -211,8 +213,18 @@ function createLocalServer(options) {
         : state === 'idle'
           ? null
           : agentState.source;
+    const bubbleKey = typeof input?.bubbleKey === 'string' ? input.bubbleKey.trim() : '';
+    const bubbleParams =
+      input?.bubbleParams && typeof input.bubbleParams === 'object' ? input.bubbleParams : undefined;
+    const translatedBubble = bubbleKey ? t(getLocale(), bubbleKey, bubbleParams) : '';
+    const hasResolvedKey = Boolean(bubbleKey && translatedBubble && translatedBubble !== bubbleKey);
     const hasBubbleField = typeof input?.bubbleText === 'string';
-    const bubbleText = hasBubbleField ? input.bubbleText.trim().slice(0, 200) : '';
+    const rawBubble = hasResolvedKey
+      ? translatedBubble
+      : hasBubbleField
+        ? input.bubbleText
+        : '';
+    const bubbleText = rawBubble.trim().slice(0, 200);
     const rawTtl =
       typeof input?.ttlSec === 'number'
         ? input.ttlSec
@@ -449,6 +461,7 @@ function createLocalServer(options) {
         sendJson(res, 200, {
           ok: true,
           port: activePort,
+          locale: resolveLocale(getLocale()),
           connectedClients: clients.length,
           primary: clients[0]?.id || null,
           characterId: 'gemini',

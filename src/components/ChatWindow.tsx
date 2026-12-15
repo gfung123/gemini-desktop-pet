@@ -4,6 +4,7 @@ import {
   Copy,
   ExternalLink,
   FolderOpen,
+  Globe,
   Play,
   RefreshCw,
   RotateCcw,
@@ -20,12 +21,22 @@ import { buildAgentGuides, type AgentGuideId } from '../pet/agentGuides';
 import { DEFAULT_SYSTEM_PROMPT } from '../pet/emotionProtocol';
 import { shouldSubmitChatEnter } from '../pet/hitZones';
 import { DEFAULT_PET_SETTINGS, type PetGazeMode, type PetUserSettings } from '../pet/petSettings';
+import {
+  LOCALE_OPTIONS,
+  formatSidecarError,
+  formatTemplate,
+  getDefaultSystemPrompt,
+  getMessages,
+  resolveLocale,
+  type SupportedLocale,
+} from '../i18n/index';
 
 interface ChatMessage {
   id: string;
   role: 'user' | 'assistant' | 'system';
   text: string;
   emotion?: string;
+  i18nKey?: 'welcome' | 'resetGreeting';
 }
 
 interface VoiceChoice {
@@ -33,28 +44,13 @@ interface VoiceChoice {
   label: string;
 }
 
-const EMOTION_BADGE: Record<string, string> = {
-  happy: '✨ 開心',
-  shy: '♡ 害羞',
-  surprised: '✦ 驚訝',
-  focused: '🔍 專注',
-  amused: '😉 俏皮',
-  sleepy: '🌙 慵懶',
-  smug: '😼 得意',
-  drowsy: '😪 愛睏',
-  cozy: '🧋 悠閒',
-  curious: '🧐 好奇',
-  panicked: '💦 慌張',
-  proud: '🌟 得意',
-};
-
 export function ChatWindow() {
   const [tab, setTab] = useState<'chat' | 'settings'>('chat');
   const [status, setStatus] = useState<SidecarStatus>({
     status: 'starting',
     ready: false,
     error_code: 'starting',
-    error: '正在偵測本機 Firefox 的 Gemini 登入狀態…',
+    error: '',
   });
   const [settings, setSettings] = useState<PetUserSettings>({ ...DEFAULT_PET_SETTINGS });
   const [promptDraft, setPromptDraft] = useState<string>(DEFAULT_SYSTEM_PROMPT);
@@ -76,8 +72,9 @@ export function ChatWindow() {
     {
       id: 'welcome',
       role: 'assistant',
-      text: '嗨～我是桌面上的 Gemini！想聊什麼、問問題，或是摸摸我的頭都可以喔 ✨',
+      text: getMessages(DEFAULT_PET_SETTINGS.locale).chat.welcome,
       emotion: 'happy',
+      i18nKey: 'welcome',
     },
   ]);
   const [input, setInput] = useState('');
@@ -170,6 +167,14 @@ export function ChatWindow() {
     }
   };
 
+  const locale: SupportedLocale = resolveLocale(settings.locale);
+  const msg = getMessages(locale);
+
+  useEffect(() => {
+    document.documentElement.lang = locale;
+    document.title = msg.chat.windowTitle;
+  }, [locale, msg.chat.windowTitle]);
+
   const handleResetChat = async () => {
     const api = window.companionAPI;
     if (!api || sending) return;
@@ -178,8 +183,9 @@ export function ChatWindow() {
       {
         id: `reset-${Date.now()}`,
         role: 'assistant',
-        text: '已開啟全新對話囉！這次想聊什麼呢？',
+        text: msg.chat.resetGreeting,
         emotion: 'happy',
+        i18nKey: 'resetGreeting',
       },
     ]);
     inputRef.current?.focus();
@@ -214,23 +220,24 @@ export function ChatWindow() {
           status: 'ok',
           ready: false,
           error_code: 'not_logged_in',
-          error: res.data?.detail || 'Firefox 的 Gemini 登入狀態已過期，請重新登入後再點「重新偵測」。',
+          error: res.data?.detail || msg.status.loginExpired,
         });
         setMessages((prev) => [
           ...prev,
           {
             id: `sys-${Date.now()}`,
             role: 'system',
-            text: '需要重新偵測 Firefox 的 Gemini 登入狀態。',
+            text: msg.chat.reloginNeeded,
           },
         ]);
       } else {
+        const detail = res.data?.detail || res.data?.error || msg.chat.replyFailedFallback;
         setMessages((prev) => [
           ...prev,
           {
             id: `err-${Date.now()}`,
             role: 'system',
-            text: `回覆失敗：${res.data?.detail || res.data?.error || '請稍後再試'}`,
+            text: formatTemplate(msg.chat.replyFailed, { detail }),
           },
         ]);
       }
@@ -278,7 +285,7 @@ export function ChatWindow() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          source: '測試連動',
+          source: msg.settings.testSource,
           state,
           expression,
           bubbleText,
@@ -312,16 +319,17 @@ export function ChatWindow() {
     }
   };
 
-  const agentGuides = buildAgentGuides(serverOrigin, integrationsDir);
+  const agentGuides = buildAgentGuides(serverOrigin, integrationsDir, locale);
   const activeGuide = agentGuides.find((g) => g.id === selectedGuide) ?? agentGuides[0];
+  const emotionBadge: Record<string, string> = msg.emotions;
 
-  const AGENT_STATE_LABEL: Record<AgentSyncSnapshot['state'], string> = {
-    idle: '待命中',
-    listening: '聆聽中',
-    thinking: '思考中',
-    speaking: '回覆中',
-    working: '工作中',
-    error: '發生錯誤',
+  const agentStateLabel: Record<AgentSyncSnapshot['state'], string> = {
+    idle: msg.agentStates.idle,
+    listening: msg.agentStates.listening,
+    thinking: msg.agentStates.thinking,
+    speaking: msg.agentStates.speaking,
+    working: msg.agentStates.working,
+    error: msg.agentStates.error,
   };
 
   const statusDotColor = status.ready
@@ -331,11 +339,12 @@ export function ChatWindow() {
       : '#f87171';
 
   const statusLabel = status.ready
-    ? 'Firefox Gemini 已連線'
+    ? msg.status.connected
     : status.error_code === 'starting'
-      ? '正在啟動連線…'
-      : '尚未登入 Firefox Gemini';
+      ? msg.status.starting
+      : msg.status.notLoggedIn;
 
+  const localizedSidecarError = formatSidecarError(locale, status);
   const showOnboarding = !status.ready && status.error_code !== 'starting';
 
   return (
@@ -377,7 +386,7 @@ export function ChatWindow() {
           <button
             type="button"
             onClick={() => void handleUpdateSetting({ ttsEnabled: !settings.ttsEnabled })}
-            title={settings.ttsEnabled ? '關閉語音朗讀' : '開啟語音朗讀'}
+            title={settings.ttsEnabled ? msg.chat.ttsDisableTitle : msg.chat.ttsEnableTitle}
             className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition cursor-pointer"
           >
             {settings.ttsEnabled ? <Volume2 size={14} className="text-violet-300" /> : <VolumeX size={14} />}
@@ -385,7 +394,7 @@ export function ChatWindow() {
           <button
             type="button"
             onClick={() => void handleResetChat()}
-            title="開啟新對話"
+            title={msg.chat.newChatTitle}
             className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition cursor-pointer"
           >
             <RotateCcw size={14} />
@@ -393,7 +402,7 @@ export function ChatWindow() {
           <button
             type="button"
             onClick={() => setTab(tab === 'chat' ? 'settings' : 'chat')}
-            title="設定"
+            title={msg.chat.settingsTitle}
             className={`p-1.5 rounded-lg transition cursor-pointer ${
               tab === 'settings'
                 ? 'bg-violet-500/30 text-violet-200'
@@ -405,7 +414,7 @@ export function ChatWindow() {
           <button
             type="button"
             onClick={() => window.companionAPI?.closeChat()}
-            title="收合視窗"
+            title={msg.chat.closeTitle}
             className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition cursor-pointer"
           >
             <X size={15} />
@@ -415,6 +424,34 @@ export function ChatWindow() {
 
       {tab === 'settings' ? (
         <div className="pet-scroll flex-1 overflow-y-auto px-3.5 py-3 space-y-3.5 text-[12px]">
+          {/* Language Switcher */}
+          <div
+            className="rounded-xl p-3 space-y-2"
+            style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.07)' }}
+          >
+            <div className="flex items-center gap-1.5 font-medium text-slate-100">
+              <Globe size={13} className="text-violet-300" />
+              <span>{msg.settings.languageTitle}</span>
+            </div>
+            <div className="text-[11px] text-slate-400">{msg.settings.languageDesc}</div>
+            <div className="grid grid-cols-2 gap-1.5 pt-0.5">
+              {LOCALE_OPTIONS.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => void handleUpdateSetting({ locale: opt.id })}
+                  className={`px-2 py-1 rounded-lg text-[11px] font-medium transition cursor-pointer ${
+                    locale === opt.id
+                      ? 'bg-violet-500/35 text-violet-100 border border-violet-400/40'
+                      : 'bg-white/6 text-slate-300 hover:bg-white/12 border border-transparent'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
           {/* Startup & Speech Toggles */}
           <div
             className="rounded-xl p-3 space-y-2.5"
@@ -422,8 +459,8 @@ export function ChatWindow() {
           >
             <label className="flex items-center justify-between cursor-pointer">
               <div>
-                <div className="font-medium text-slate-100">開機自動啟動</div>
-                <div className="text-[11px] text-slate-400">登入 Windows 時自動召喚 Gemini 桌寵</div>
+                <div className="font-medium text-slate-100">{msg.settings.openAtLoginTitle}</div>
+                <div className="text-[11px] text-slate-400">{msg.settings.openAtLoginDesc}</div>
               </div>
               <input
                 type="checkbox"
@@ -437,8 +474,8 @@ export function ChatWindow() {
 
             <label className="flex items-center justify-between cursor-pointer">
               <div>
-                <div className="font-medium text-slate-100">語音朗讀回覆</div>
-                <div className="text-[11px] text-slate-400">使用系統內建語音朗讀並同步口型</div>
+                <div className="font-medium text-slate-100">{msg.settings.ttsTitle}</div>
+                <div className="text-[11px] text-slate-400">{msg.settings.ttsDesc}</div>
               </div>
               <input
                 type="checkbox"
@@ -451,7 +488,7 @@ export function ChatWindow() {
             {settings.ttsEnabled && (
               <div className="pt-1 space-y-2">
                 <div className="flex items-center justify-between text-[11px] text-slate-300">
-                  <span>語速</span>
+                  <span>{msg.settings.ttsRate}</span>
                   <span>{settings.ttsRate.toFixed(2)}×</span>
                 </div>
                 <input
@@ -469,7 +506,7 @@ export function ChatWindow() {
                     onChange={(e) => void handleUpdateSetting({ ttsVoiceURI: e.target.value })}
                     className="w-full rounded-lg px-2 py-1.5 text-[11px] bg-slate-900/90 border border-white/10 text-slate-100 outline-none"
                   >
-                    <option value="">自動選擇中文語音</option>
+                    <option value="">{msg.settings.ttsAutoVoice}</option>
                     {voices.map((v) => (
                       <option key={v.voiceURI} value={v.voiceURI}>
                         {v.label}
@@ -487,14 +524,14 @@ export function ChatWindow() {
             style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.07)' }}
           >
             <div className="space-y-1.5">
-              <div className="font-medium text-slate-100">視線與自主活動</div>
-              <div className="text-[11px] text-slate-400">決定平時要自己到處看，還是持續跟隨滑鼠</div>
+              <div className="font-medium text-slate-100">{msg.settings.gazeTitle}</div>
+              <div className="text-[11px] text-slate-400">{msg.settings.gazeDesc}</div>
               <div className="grid grid-cols-3 gap-1 pt-0.5">
                 {(
                   [
-                    { id: 'auto', label: '自主為主' },
-                    { id: 'cursor', label: '跟隨滑鼠' },
-                    { id: 'autonomous', label: '純自主' },
+                    { id: 'auto', label: msg.settings.gazeAuto },
+                    { id: 'cursor', label: msg.settings.gazeCursor },
+                    { id: 'autonomous', label: msg.settings.gazeAutonomous },
                   ] as Array<{ id: PetGazeMode; label: string }>
                 ).map((opt) => (
                   <button
@@ -517,8 +554,8 @@ export function ChatWindow() {
 
             <label className="flex items-center justify-between cursor-pointer">
               <div>
-                <div className="font-medium text-slate-100">閒置日常動作</div>
-                <div className="text-[11px] text-slate-400">閒置時偶爾喝奶茶、滑手機；10 分愛睏、15 分打瞌睡</div>
+                <div className="font-medium text-slate-100">{msg.settings.idleRoutinesTitle}</div>
+                <div className="text-[11px] text-slate-400">{msg.settings.idleRoutinesDesc}</div>
               </div>
               <input
                 type="checkbox"
@@ -530,15 +567,15 @@ export function ChatWindow() {
 
             <div className="flex items-center gap-1 flex-wrap pt-0.5">
               <span className="text-[10.5px] text-slate-400 mr-0.5 flex items-center gap-1">
-                <Play size={10} /> 日常預覽:
+                <Play size={10} /> {msg.settings.routinePreview}
               </span>
               {(
                 [
-                  { id: 'milk_tea', label: '喝奶茶' },
-                  { id: 'phone', label: '滑手機' },
-                  { id: 'drowsy', label: '愛睏' },
-                  { id: 'nap', label: '打瞌睡' },
-                  { id: 'reset', label: '恢復正常' },
+                  { id: 'milk_tea', label: msg.settings.routineMilkTea },
+                  { id: 'phone', label: msg.settings.routinePhone },
+                  { id: 'drowsy', label: msg.settings.routineDrowsy },
+                  { id: 'nap', label: msg.settings.routineNap },
+                  { id: 'reset', label: msg.settings.routineReset },
                 ] as Array<{ id: PetPreviewRoutineId; label: string }>
               ).map((btn) => (
                 <button
@@ -563,7 +600,7 @@ export function ChatWindow() {
             style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.07)' }}
           >
             <div className="flex items-center justify-between">
-              <span className="font-medium text-slate-100">Firefox Gemini 連線</span>
+              <span className="font-medium text-slate-100">{msg.settings.firefoxTitle}</span>
               <button
                 type="button"
                 onClick={() => void handleReloadCookies()}
@@ -571,13 +608,13 @@ export function ChatWindow() {
                 className="flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] bg-violet-500/20 hover:bg-violet-500/35 text-violet-200 transition cursor-pointer disabled:opacity-50"
               >
                 <RefreshCw size={11} className={reloading ? 'animate-spin' : ''} />
-                重新偵測
+                {msg.settings.reloadBtn}
               </button>
             </div>
             <div className="text-[11px] text-slate-400 break-all">
               {status.ready
-                ? `已從 ${status.cookie_source || 'Firefox'} 載入登入狀態`
-                : status.error || '請先在 Firefox 登入 gemini.google.com'}
+                ? formatTemplate(msg.status.loadedFrom, { source: status.cookie_source || 'Firefox' })
+                : localizedSidecarError}
             </div>
           </div>
 
@@ -587,16 +624,17 @@ export function ChatWindow() {
             style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.07)' }}
           >
             <div className="flex items-center justify-between">
-              <span className="font-medium text-slate-100">角色人設提示詞</span>
+              <span className="font-medium text-slate-100">{msg.settings.promptTitle}</span>
               <button
                 type="button"
                 onClick={() => {
-                  setPromptDraft(DEFAULT_SYSTEM_PROMPT);
-                  void handleUpdateSetting({ systemPrompt: DEFAULT_SYSTEM_PROMPT });
+                  const nextDefault = getDefaultSystemPrompt(locale);
+                  setPromptDraft(nextDefault);
+                  void handleUpdateSetting({ systemPrompt: nextDefault });
                 }}
                 className="text-[11px] text-violet-300 hover:text-violet-200 cursor-pointer"
               >
-                還原預設
+                {msg.settings.resetPromptBtn}
               </button>
             </div>
             <textarea
@@ -611,7 +649,7 @@ export function ChatWindow() {
               className="pet-scroll w-full rounded-lg p-2 text-[11px] leading-relaxed bg-slate-950/70 border border-white/10 text-slate-200 outline-none focus:border-violet-400/60 resize-none"
             />
             <div className="text-[10.5px] text-slate-400">
-              修改後按右上角「新對話」按鈕立即生效。
+              {msg.settings.promptHint}
             </div>
           </div>
 
@@ -623,7 +661,7 @@ export function ChatWindow() {
             <div className="flex items-center justify-between gap-2">
               <div className="font-medium text-slate-100 flex items-center gap-1.5">
                 <Terminal size={13} className="text-violet-300" />
-                <span>外部 AI Agent 狀態連動</span>
+                <span>{msg.settings.agentSyncTitle}</span>
               </div>
               <span
                 className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${
@@ -635,7 +673,7 @@ export function ChatWindow() {
                 }`}
               >
                 {agentState.source && agentState.state !== 'idle' ? `${agentState.source} · ` : ''}
-                {AGENT_STATE_LABEL[agentState.state] || agentState.state}
+                {agentStateLabel[agentState.state] || agentState.state}
               </span>
             </div>
 
@@ -648,7 +686,7 @@ export function ChatWindow() {
                 type="button"
                 onClick={() => void handleCopyText('endpoint', `${serverOrigin}/api/agent/state`)}
                 className="p-1.5 rounded-lg bg-white/8 hover:bg-white/15 text-slate-200 cursor-pointer"
-                title="複製 API 端點"
+                title={msg.settings.copyEndpointTitle}
               >
                 {copiedKey === 'endpoint' ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
               </button>
@@ -656,7 +694,7 @@ export function ChatWindow() {
                 type="button"
                 onClick={() => void window.companionAPI?.openIntegrationsFolder?.()}
                 className="p-1.5 rounded-lg bg-white/8 hover:bg-white/15 text-slate-200 cursor-pointer"
-                title="開啟內建整合包資料夾"
+                title={msg.settings.openIntegrationsTitle}
               >
                 <FolderOpen size={12} />
               </button>
@@ -665,46 +703,46 @@ export function ChatWindow() {
             {/* One-click live test controls */}
             <div className="flex items-center gap-1 flex-wrap">
               <span className="text-[10.5px] text-slate-400 mr-0.5 flex items-center gap-1">
-                <Play size={10} /> 測試:
+                <Play size={10} /> {msg.settings.testLabel}
               </span>
               <button
                 type="button"
                 disabled={testingAgent}
-                onClick={() => void handleTestAgentState('listening', 'curious', '正在專心聆聽你的需求…')}
+                onClick={() => void handleTestAgentState('listening', 'curious', msg.settings.testBubbleListening)}
                 className="px-2 py-0.5 rounded-md text-[10.5px] bg-white/8 hover:bg-sky-500/30 text-slate-200 cursor-pointer disabled:opacity-50"
               >
-                聆聽
+                {msg.settings.testListening}
               </button>
               <button
                 type="button"
                 disabled={testingAgent}
-                onClick={() => void handleTestAgentState('thinking', 'focused', '正在思考架構與實作方案…')}
+                onClick={() => void handleTestAgentState('thinking', 'focused', msg.settings.testBubbleThinking)}
                 className="px-2 py-0.5 rounded-md text-[10.5px] bg-white/8 hover:bg-violet-500/30 text-slate-200 cursor-pointer disabled:opacity-50"
               >
-                思考
+                {msg.settings.testThinking}
               </button>
               <button
                 type="button"
                 disabled={testingAgent}
-                onClick={() => void handleTestAgentState('working', 'focused', '正在執行編譯與測試…')}
+                onClick={() => void handleTestAgentState('working', 'focused', msg.settings.testBubbleWorking)}
                 className="px-2 py-0.5 rounded-md text-[10.5px] bg-white/8 hover:bg-violet-500/30 text-slate-200 cursor-pointer disabled:opacity-50"
               >
-                工作
+                {msg.settings.testWorking}
               </button>
               <button
                 type="button"
                 disabled={testingAgent}
-                onClick={() => void handleTestAgentState('error', 'panicked', '偵測到錯誤，檢查日誌中！')}
+                onClick={() => void handleTestAgentState('error', 'panicked', msg.settings.testBubbleError)}
                 className="px-2 py-0.5 rounded-md text-[10.5px] bg-white/8 hover:bg-rose-500/30 text-slate-200 cursor-pointer disabled:opacity-50"
               >
-                報錯
+                {msg.settings.testError}
               </button>
               <button
                 type="button"
                 onClick={() => void handleResetAgentState()}
                 className="px-2 py-0.5 rounded-md text-[10.5px] bg-white/8 hover:bg-emerald-500/30 text-slate-200 cursor-pointer"
               >
-                重置待命
+                {msg.settings.testReset}
               </button>
             </div>
 
@@ -741,7 +779,7 @@ export function ChatWindow() {
               </div>
               <p className="text-[10.5px] leading-relaxed text-slate-300">{activeGuide.summary}</p>
               <div className="text-[10px] text-slate-400 break-all">
-                設定位置：<code className="text-slate-200">{activeGuide.configPath}</code>
+                {msg.settings.configLocation}<code className="text-slate-200">{activeGuide.configPath}</code>
               </div>
               <ol className="list-decimal list-inside space-y-1 text-[10.5px] leading-relaxed text-slate-200">
                 {activeGuide.steps.map((step, idx) => (
@@ -752,7 +790,7 @@ export function ChatWindow() {
               {activeGuide.quickInstallCmd && (
                 <div className="space-y-1 pt-0.5">
                   <div className="flex items-center justify-between text-[10px] text-slate-400">
-                    <span>{activeGuide.id === 'http' ? 'CLI 快捷指令' : '一鍵懶人包安裝指令（PowerShell）'}</span>
+                    <span>{activeGuide.id === 'http' ? msg.settings.cliQuickCmd : msg.settings.oneClickInstallCmd}</span>
                     <button
                       type="button"
                       onClick={() => void handleCopyText(`cmd-${activeGuide.id}`, activeGuide.quickInstallCmd!)}
@@ -760,11 +798,11 @@ export function ChatWindow() {
                     >
                       {copiedKey === `cmd-${activeGuide.id}` ? (
                         <>
-                          <Check size={11} className="text-emerald-400" /> 已複製
+                          <Check size={11} className="text-emerald-400" /> {msg.settings.copied}
                         </>
                       ) : (
                         <>
-                          <Copy size={11} /> 複製指令
+                          <Copy size={11} /> {msg.settings.copyCmd}
                         </>
                       )}
                     </button>
@@ -782,7 +820,7 @@ export function ChatWindow() {
                     onClick={() => setShowManualSnippet((v) => !v)}
                     className="text-[10.5px] text-violet-300 hover:text-violet-200 cursor-pointer"
                   >
-                    {showManualSnippet ? '收合' : '檢視'} {activeGuide.snippetTitle}
+                    {showManualSnippet ? msg.settings.collapse : msg.settings.view} {activeGuide.snippetTitle}
                   </button>
                   {showManualSnippet && (
                     <button
@@ -792,11 +830,11 @@ export function ChatWindow() {
                     >
                       {copiedKey === `snip-${activeGuide.id}` ? (
                         <>
-                          <Check size={11} className="text-emerald-400" /> 已複製
+                          <Check size={11} className="text-emerald-400" /> {msg.settings.copied}
                         </>
                       ) : (
                         <>
-                          <Copy size={11} /> 複製片段
+                          <Copy size={11} /> {msg.settings.copySnippet}
                         </>
                       )}
                     </button>
@@ -811,7 +849,7 @@ export function ChatWindow() {
 
               {activeGuide.note && (
                 <div className="text-[10px] leading-relaxed text-slate-400 border-t border-white/8 pt-1.5">
-                  提示：{activeGuide.note}
+                  {msg.settings.tipPrefix}{activeGuide.note}
                 </div>
               )}
             </div>
@@ -829,10 +867,10 @@ export function ChatWindow() {
               }}
             >
               <div className="text-[12px] font-semibold text-violet-200">
-                只要在 Firefox 登入 Gemini 即可免費對話
+                {msg.chat.onboardingTitle}
               </div>
               <div className="text-[11px] leading-relaxed text-slate-300">
-                {status.error || '請先用 Firefox 開啟並登入 gemini.google.com，完成後點下方按鈕重新偵測（免填 API Key）。'}
+                {localizedSidecarError || msg.chat.onboardingFallback}
               </div>
               <div className="flex items-center gap-2 pt-0.5">
                 <button
@@ -841,7 +879,7 @@ export function ChatWindow() {
                   className="flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-lg text-[11px] font-medium bg-violet-500 hover:bg-violet-400 text-white transition cursor-pointer"
                 >
                   <ExternalLink size={12} />
-                  開啟 gemini.google.com
+                  {msg.chat.openGeminiBtn}
                 </button>
                 <button
                   type="button"
@@ -850,7 +888,7 @@ export function ChatWindow() {
                   className="flex items-center gap-1 py-1.5 px-2.5 rounded-lg text-[11px] font-medium bg-white/10 hover:bg-white/18 text-slate-100 transition cursor-pointer disabled:opacity-50"
                 >
                   <RefreshCw size={12} className={reloading ? 'animate-spin' : ''} />
-                  重新偵測
+                  {msg.chat.reloadBtn}
                 </button>
               </div>
             </div>
@@ -881,10 +919,10 @@ export function ChatWindow() {
                         : 'bg-white/9 text-slate-100 border border-white/10 rounded-bl-sm'
                     }`}
                   >
-                    {m.text}
-                    {m.role === 'assistant' && m.emotion && EMOTION_BADGE[m.emotion] && (
+                    {m.i18nKey ? msg.chat[m.i18nKey] : m.text}
+                    {m.role === 'assistant' && m.emotion && emotionBadge[m.emotion] && (
                       <div className="mt-1 text-[10px] text-violet-300/80">
-                        {EMOTION_BADGE[m.emotion]}
+                        {emotionBadge[m.emotion]}
                       </div>
                     )}
                   </div>
@@ -895,7 +933,7 @@ export function ChatWindow() {
             {sending && (
               <div className="flex items-start">
                 <div className="px-3 py-2 rounded-2xl rounded-bl-sm text-[12px] bg-white/8 text-violet-200 border border-white/10 animate-pulse">
-                  Gemini 思考中…
+                  {msg.chat.thinking}
                 </div>
               </div>
             )}
@@ -921,7 +959,7 @@ export function ChatWindow() {
                 disabled={sending}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={handleKeyDown}
-                placeholder={status.ready ? '跟 Gemini 說點什麼…（Enter 送出）' : '登入 Firefox Gemini 後即可對話…'}
+                placeholder={status.ready ? msg.chat.inputPlaceholderReady : msg.chat.inputPlaceholderNotReady}
                 className="pet-scroll flex-1 max-h-24 bg-transparent text-[12.5px] text-white placeholder-slate-400 outline-none resize-none py-1"
               />
               <button
@@ -929,7 +967,7 @@ export function ChatWindow() {
                 disabled={sending || !input.trim()}
                 onClick={() => void handleSend()}
                 className="w-8 h-8 rounded-lg flex items-center justify-center bg-violet-500 hover:bg-violet-400 disabled:opacity-40 text-white transition shrink-0 cursor-pointer"
-                title="送出"
+                title={msg.chat.sendTitle}
               >
                 <Send size={14} />
               </button>

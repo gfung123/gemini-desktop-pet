@@ -22,12 +22,12 @@ const DEFAULT_SOURCE = (process.env.GEMINI_PET_SOURCE || 'AI Agent').trim() || '
 
 const SERVER_INFO = {
   name: 'gemini-desktop-pet',
-  version: '1.2.1',
+  version: '1.3.0',
 };
 const PROTOCOL_VERSION = '2024-11-05';
 
 const SERVER_INSTRUCTIONS =
-  'You are connected to the user’s Gemini Live2D Desktop Pet. Call pet_set_state when starting major tasks (state="thinking" or "working" with a short Traditional Chinese bubbleText), when hitting errors (state="error"), and when finishing (state="idle", expression="happy"). Keep bubbleText concise (<= 36 chars).';
+  'You are connected to the user’s Gemini Live2D Desktop Pet. Call pet_set_state when starting major tasks (state="thinking" or "working" with a short bubbleText matching the user’s language), when hitting errors (state="error"), and when finishing (state="idle", expression="happy"). Keep bubbleText concise (<= 36 chars).';
 
 const TOOLS = [
   {

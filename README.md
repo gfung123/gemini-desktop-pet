@@ -1,68 +1,79 @@
-# Gemini Pet · Windows 獨立 Live2D 桌面小夥伴
+# Gemini Pet · Standalone Windows Live2D Desktop Companion
 
-基於 WebGL2 + Physics3 引擎與 50 層高清拆件打造的 **Gemini** 獨立 Windows 桌寵，支援**免填 API Key**（自動讀取本機 Firefox 已登入的 Gemini 狀態）、**摸頭／分區點擊互動**、**閒置動作**、**AI 對話表情與口型同步**、**開機自動啟動**，以及**本機 AI Coding Agent 狀態連動**。
+**English** | [繁體中文](./README.zh-TW.md)
+
+A standalone Windows Live2D desktop pet for **Gemini**, powered by a WebGL2 + Physics3 engine and a 50-layer high-resolution rig. Supports **no-API-key chat** (automatically reuses your local Firefox Gemini login), **headpats & multi-zone touch reactions**, **AI emotion & lip-sync replies**, **multi-language UI & persona switching** (English, Traditional Chinese, Simplified Chinese, Japanese), **autonomous gaze & idle routines**, **launch at startup**, and **real-time sync with local AI Coding Agents**.
 
 https://github.com/user-attachments/assets/e6ca2803-23d5-4e98-8883-fbcdd7315771
 
 ---
 
-## 快速下載與開始使用
+## Quick Download & Getting Started
 
-前往 **[GitHub Releases（最新版本）](https://github.com/gfung123/gemini-desktop-pet/releases/latest)** 下載：
+Download the latest build from **[GitHub Releases (Latest)](https://github.com/gfung123/gemini-desktop-pet/releases/latest)**:
 
-1. 下載並執行 **`Gemini-Pet-Setup-1.2.1.exe`** 安裝（或下載免安裝版 **`Gemini-Pet-1.2.1-win.zip`**，解壓後直接執行 `Gemini Pet.exe`）。
-   - > **Windows SmartScreen 提示**：因未購買付費程式碼簽章憑證，首次執行若跳出「Windows 已保護您的電腦」，請點選「**其他資訊 → 仍要執行**」。
-2. 雙擊桌面上的 **Gemini**（或點角色右側紫色按鈕）即可展開對話視窗。
-3. 確認電腦上的 **Firefox 瀏覽器**已登入 <https://gemini.google.com>（若未登入，對話視窗會顯示引導卡片，登入後點「**重新偵測**」即可免費開始聊天）。
-   - 即使尚未登入 Firefox，桌寵本身的游標追視、摸頭、點擊反應與滑鼠穿透功能皆可正常運作。
+1. Run **`Gemini-Pet-Setup-1.3.0.exe`** to install (or download the portable archive **`Gemini-Pet-1.3.0-win.zip`**, extract it, and launch `Gemini Pet.exe` directly).
+   - > **Windows SmartScreen Notice**: Because this open-source build is not signed with a paid code-signing certificate, Windows may show "Windows protected your PC" on first launch. Click **More info → Run anyway**.
+2. Double-click **Gemini** on your desktop (or click the purple chat button on her right) to open the chat & settings window.
+3. Make sure your local **Firefox** browser is signed in to <https://gemini.google.com> (if not, the chat window displays a quick onboarding card—sign in and click **Re-detect** to start chatting for free).
+   - Even without logging in to Firefox, cursor tracking, headpats, zone clicks, idle routines, click-through mode, and AI Agent sync all work out of the box.
 
 ---
 
-## 互動操作指南
+## Multi-Language Support
 
-| 操作 | 效果 |
+Gemini Pet natively supports **English**, **繁體中文 (Traditional Chinese)**, **简体中文 (Simplified Chinese)**, and **日本語 (Japanese)**:
+
+- Automatically detects your Windows display language on first launch.
+- Switch languages anytime from **Settings → Language** or the **System Tray / Right-Click Menu**.
+- Switching languages immediately updates UI labels, system tray menus, touch reaction bubbles, external AI Agent hook bubbles, TTS voice preference, and the default AI persona system prompt (custom user prompts are always preserved).
+
+---
+
+## Interaction Guide
+
+| Action | Effect |
 | :--- | :--- |
-| **頭頂／貓耳按住左右來回滑動** | 觸發連續**摸頭模式**（瞇眼微笑、臉紅、貓耳發光、飄愛心與撒嬌氣泡；橫掃貓耳縫隙或大幅左右滑動也不會誤拖動視窗） |
-| **單擊頭頂 / 臉頰 / 身體** | 觸發不同分區的表情、物理彈跳與語氣氣泡 |
-| **雙擊角色**（或點右側紫色對話鈕） | 開啟／收合跟隨式 **Gemini 對話與設定視窗** |
-| **拖曳身體或向下拖曳** | 自由移動桌寵位置（對話視窗會自動跟著停靠並避開螢幕邊界） |
-| **滑鼠滾輪** / **右下角拖曳柄** | 等比例縮放桌寵大小 |
-| **`Ctrl + 左鍵`** | 快速鎖定／解鎖**滑鼠穿透**，工作或打遊戲完全不擋滑鼠 |
-| **右鍵角色** / **系統匣圖示** | 開關語音朗讀、勾選「**開機自動啟動**」、重新偵測 Firefox 登入、重置位置或結束程式 |
+| **Press & rub left/right on head / cat ears** | Triggers continuous **headpat mode** (happy closed-eye smile, blush, glowing cat ears, floating hearts, and affectionate bubbles—won't accidentally drag the window even across ear gaps) |
+| **Single-click head / cheeks / body** | Triggers zone-specific expressions, physics bounce, particles, and speech bubbles |
+| **Double-click character** (or click purple chat button) | Opens / closes the docked **Gemini Chat & Settings** window |
+| **Drag body or drag downward** | Moves the pet freely across monitors (the chat window docks and avoids screen edges automatically) |
+| **Mouse wheel** / **Bottom-right resize grip** | Proportionally scales the pet |
+| **`Ctrl + Left Click`** | Quickly locks / unlocks **click-through mode** so she never gets in the way of work or games |
+| **Right-click character** / **System tray icon** | Switch language, toggle TTS, pick gaze mode, toggle idle routines, enable **Launch at Startup**, re-detect Firefox login, reset bounds, or quit |
 
 ---
 
-## 外部 AI Agent 狀態連動（懶人包）
+## External AI Agent Sync (Quick Setup)
 
-Gemini Pet 內建零依賴同步工具包（`integrations/`），原生支援 **OpenCode、Claude Code、OpenAI Codex、Google Antigravity** 以及自訂腳本。AI 思考、執行工具、報錯或完成任務時會自動同步表情、姿勢微動、來源標籤與氣泡，並支援逾時自動恢復 `idle`（預設 90 秒）。
+Gemini Pet ships with a zero-dependency integration kit (`integrations/`) supporting **OpenCode, Claude Code, OpenAI Codex, Google Antigravity**, and custom scripts. When your AI agent thinks, runs tools, hits an error, or finishes a task, Gemini automatically mirrors the state with live expressions, poses, source badges, and localized bubbles—and auto-returns to `idle` after a timeout (default 90s).
 
-<img width="470" height="655" alt="image" src="https://github.com/user-attachments/assets/7aeb83a7-671c-4de2-b1ce-fb8ddf69cd3f" />
+<img width="470" height="655" alt="Settings & Agent Sync UI" src="https://github.com/user-attachments/assets/7aeb83a7-671c-4de2-b1ce-fb8ddf69cd3f" />
 
-
-### 最快上手方式（2 步驟）
-1. 雙擊桌寵開啟視窗 → 點右上角齒輪「**設定**」→ 找到「**外部 AI Agent 狀態連動**」，可先按「思考／工作／報錯」按鈕即時測試，並切換你的軟體分頁直接**一鍵複製安裝指令**或開啟內建整合包資料夾。
-2. 或在 PowerShell 執行內建一鍵安裝器（僅合併新增項目並自動備份原檔，支援 `--dry-run` 與 `--uninstall`）：
+### Fastest Setup (2 Steps)
+1. Double-click the pet → click the gear icon (**Settings**) → scroll to **External AI Agent Sync**. Test the live states (**Listen / Think / Work / Error**), pick your tool tab, and copy the **One-Click Installer Command** (or open the bundled integrations folder).
+2. Or run the zero-dependency installer directly in PowerShell (merges cleanly into existing configs with automatic `*.gemini-pet.bak` backups; supports `--dry-run` and `--uninstall`):
 
 ```powershell
-# 安裝全部四套，或指定 opencode / claude / codex / antigravity
+# Install for all four tools, or pick opencode / claude / codex / antigravity
 node "integrations\install-agent-sync.mjs" --target all
 ```
 
-### 手動 HTTP / CLI 呼叫
+### Manual HTTP / CLI Control
 ```powershell
 # PowerShell
-Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:18995/api/agent/state' -ContentType 'application/json' -Body '{"source":"MyAgent","state":"working","expression":"focused","bubbleText":"正在編譯專案…"}'
+Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:18995/api/agent/state' -ContentType 'application/json' -Body '{"source":"MyAgent","state":"working","expression":"focused","bubbleText":"Building project…"}'
 
-# 內建 CLI
-node "integrations\gemini-pet-sync.mjs" --source "Codex" --state working --text "正在執行測試…"
+# Built-in CLI
+node "integrations\gemini-pet-sync.mjs" --source "Codex" --state working --text "Running tests…"
 ```
 
-支援的 `state`：`idle`、`listening`、`thinking`、`speaking`、`working`、`error`。  
-各軟體詳細設定步驟、Hooks／MCP 掛載方式與排錯請見 **[外部 AI Agent 狀態連動完整指南 (`docs/AGENT_SYNC_GUIDE.md`)](./docs/AGENT_SYNC_GUIDE.md)**。
+Supported `state` values: `idle`, `listening`, `thinking`, `speaking`, `working`, `error`.  
+For detailed per-tool setup, Hooks/MCP wiring, and troubleshooting, see the **[External AI Agent Sync Guide (`docs/AGENT_SYNC_GUIDE.md`)](./docs/AGENT_SYNC_GUIDE.md)**.
 
 ---
 
-## 本機開發與重新打包
+## Local Development & Packaging
 
 ```powershell
 npm install
@@ -71,17 +82,17 @@ sidecar\.venv\Scripts\pytest.exe sidecar/tests/test_sidecar.py -v
 npm run dist:win
 ```
 
-打包產物位於 `release/`：
-- `Gemini-Pet-Setup-1.2.1.exe`（Windows 安裝檔）
-- `Gemini-Pet-1.2.1-win.zip`（免安裝便攜版）
+Build artifacts are written to `release/`:
+- `Gemini-Pet-Setup-1.3.0.exe` (Windows NSIS installer)
+- `Gemini-Pet-1.3.0-win.zip` (Portable zip archive)
 
 ---
 
-## 致謝與雙軌授權
+## Credits & Dual Licensing
 
-本專案採 **角色美術資產 ＋ 程式碼雙軌授權**：
+This project uses **dual licensing for character art assets and source code**:
 
-- **角色設定來源**：Gemini 角色原始設定出自 **[ZipZipPipe](https://space.bilibili.com/4168597)**（Bilibili 主頁：<https://space.bilibili.com/4168597>），特此致謝。
-- **Gemini 角色立繪、50 層拆件、頭像與圖示**：採用 **[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)**（姓名標示－非商業性－相同方式分享），詳見 [`ASSETS_LICENSE.md`](./ASSETS_LICENSE.md) 與 [`public/characters/gemini/LICENSE.md`](./public/characters/gemini/LICENSE.md)。
-- **程式碼（`src/`、`electron/`、`sidecar/`、`scripts/`）**：沿用上游 **[GNU AGPL-3.0](./LICENSE)**。
-- **上游致謝**：WebGL2 2.5D 渲染引擎、Physics3 物理與 Win32 透明桌寵架構衍生自 **[Misakago/langcore-live2d-studio](https://github.com/Misakago/langcore-live2d-studio)**（GNU AGPL-3.0）；對話橋接採用 **[HanaokaYuzu/Gemini-API](https://github.com/HanaokaYuzu/Gemini-API)**。
+- **Character Design Credit**: Original Gemini character design by **[ZipZipPipe](https://space.bilibili.com/4168597)** (Bilibili: <https://space.bilibili.com/4168597>).
+- **Gemini Character Artwork, 50-Layer Rig Parts, Pose Kits, Avatar & Icons**: Licensed under **[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)** (Attribution-NonCommercial-ShareAlike). See [`ASSETS_LICENSE.md`](./ASSETS_LICENSE.md) and [`public/characters/gemini/LICENSE.md`](./public/characters/gemini/LICENSE.md).
+- **Source Code (`src/`, `electron/`, `sidecar/`, `scripts/`, `locales/`)**: Licensed under **[GNU AGPL-3.0](./LICENSE)**.
+- **Upstream Acknowledgments**: The WebGL2 2.5D rendering engine, Physics3 simulation, and Win32 transparent desktop pet architecture are derived from **[Misakago/langcore-live2d-studio](https://github.com/Misakago/langcore-live2d-studio)** (GNU AGPL-3.0); chat bridging uses **[HanaokaYuzu/Gemini-API](https://github.com/HanaokaYuzu/Gemini-API)**.

@@ -2,66 +2,83 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const {
+  DEFAULT_LOCALE,
+  getDefaultSystemPrompt,
+  isDefaultSystemPrompt,
+  normalizeLocale,
+  resolveLocale,
+} = require('./i18n.cjs');
 
-const DEFAULT_SYSTEM_PROMPT = `你是「Gemini」，一位居住在用戶 Windows 桌面上的星芒貓耳 Q 版小夥伴。
-個性輕快親切、有點愛撒嬌又聰明可靠，回覆使用自然簡短的繁體中文（一般對話建議 1～3 句，適合桌寵氣泡閱讀；若用戶問技術或長問題再詳細回答）。
-
-【重要格式要求】
-每則回覆的最開頭必須加上剛好一個情緒標籤，格式如下（不要加程式碼區塊或額外括號）：
-[emotion:happy] 你的回覆內容
-
-可用情緒標籤僅限：default、happy、focused、amused、sleepy、shy、surprised、smug、drowsy、cozy、curious、panicked、proud。`;
+const DEFAULT_SYSTEM_PROMPT = getDefaultSystemPrompt(DEFAULT_LOCALE);
 
 const VALID_GAZE_MODES = new Set(['auto', 'cursor', 'autonomous']);
 
-const DEFAULT_SETTINGS = Object.freeze({
-  openAtLogin: false,
-  ttsEnabled: false,
-  ttsRate: 1.05,
-  ttsVoiceURI: '',
-  systemPrompt: DEFAULT_SYSTEM_PROMPT,
-  gazeMode: 'auto',
-  idleRoutinesEnabled: true,
-});
-
-function sanitizeSettings(raw) {
-  const src = raw && typeof raw === 'object' ? raw : {};
-  const rateNum = typeof src.ttsRate === 'number' && Number.isFinite(src.ttsRate) ? src.ttsRate : DEFAULT_SETTINGS.ttsRate;
-  const rawGaze = typeof src.gazeMode === 'string' ? src.gazeMode.trim().toLowerCase() : '';
+function buildDefaultSettings(locale = DEFAULT_LOCALE) {
+  const resolvedLocale = resolveLocale(locale);
   return {
-    openAtLogin: typeof src.openAtLogin === 'boolean' ? src.openAtLogin : DEFAULT_SETTINGS.openAtLogin,
-    ttsEnabled: typeof src.ttsEnabled === 'boolean' ? src.ttsEnabled : DEFAULT_SETTINGS.ttsEnabled,
-    ttsRate: Math.max(0.6, Math.min(1.8, Math.round(rateNum * 100) / 100)),
-    ttsVoiceURI: typeof src.ttsVoiceURI === 'string' ? src.ttsVoiceURI.slice(0, 200) : DEFAULT_SETTINGS.ttsVoiceURI,
-    systemPrompt:
-      typeof src.systemPrompt === 'string' && src.systemPrompt.trim().length > 0
-        ? src.systemPrompt.slice(0, 4000)
-        : DEFAULT_SETTINGS.systemPrompt,
-    gazeMode: VALID_GAZE_MODES.has(rawGaze) ? rawGaze : DEFAULT_SETTINGS.gazeMode,
-    idleRoutinesEnabled:
-      typeof src.idleRoutinesEnabled === 'boolean'
-        ? src.idleRoutinesEnabled
-        : DEFAULT_SETTINGS.idleRoutinesEnabled,
+    locale: resolvedLocale,
+    openAtLogin: false,
+    ttsEnabled: false,
+    ttsRate: 1.05,
+    ttsVoiceURI: '',
+    systemPrompt: getDefaultSystemPrompt(resolvedLocale),
+    gazeMode: 'auto',
+    idleRoutinesEnabled: true,
   };
 }
 
-function createSettingsStore(filePath) {
+const DEFAULT_SETTINGS = Object.freeze(buildDefaultSettings(DEFAULT_LOCALE));
+
+function sanitizeSettings(raw, fallbackLocale = DEFAULT_LOCALE) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const locale = normalizeLocale(src.locale) || resolveLocale(fallbackLocale);
+  const defaults = buildDefaultSettings(locale);
+  const rateNum = typeof src.ttsRate === 'number' && Number.isFinite(src.ttsRate) ? src.ttsRate : defaults.ttsRate;
+  const rawGaze = typeof src.gazeMode === 'string' ? src.gazeMode.trim().toLowerCase() : '';
+  return {
+    locale,
+    openAtLogin: typeof src.openAtLogin === 'boolean' ? src.openAtLogin : defaults.openAtLogin,
+    ttsEnabled: typeof src.ttsEnabled === 'boolean' ? src.ttsEnabled : defaults.ttsEnabled,
+    ttsRate: Math.max(0.6, Math.min(1.8, Math.round(rateNum * 100) / 100)),
+    ttsVoiceURI: typeof src.ttsVoiceURI === 'string' ? src.ttsVoiceURI.slice(0, 200) : defaults.ttsVoiceURI,
+    systemPrompt:
+      typeof src.systemPrompt === 'string' && src.systemPrompt.trim().length > 0
+        ? src.systemPrompt.slice(0, 4000)
+        : defaults.systemPrompt,
+    gazeMode: VALID_GAZE_MODES.has(rawGaze) ? rawGaze : defaults.gazeMode,
+    idleRoutinesEnabled:
+      typeof src.idleRoutinesEnabled === 'boolean'
+        ? src.idleRoutinesEnabled
+        : defaults.idleRoutinesEnabled,
+  };
+}
+
+function createSettingsStore(filePath, options = {}) {
+  const freshLocale = resolveLocale(options && options.defaultLocale ? options.defaultLocale : DEFAULT_LOCALE);
   let cached = null;
 
   function load() {
     if (cached) return { ...cached };
     try {
       const text = fs.readFileSync(filePath, 'utf8');
-      cached = sanitizeSettings(JSON.parse(text));
+      // Preserve zh-TW for legacy settings.json files created before multi-language support
+      cached = sanitizeSettings(JSON.parse(text), DEFAULT_LOCALE);
     } catch {
-      cached = { ...DEFAULT_SETTINGS };
+      cached = buildDefaultSettings(freshLocale);
     }
     return { ...cached };
   }
 
   function save(patch) {
     const current = load();
-    const next = sanitizeSettings({ ...current, ...(patch && typeof patch === 'object' ? patch : {}) });
+    const rawPatch = patch && typeof patch === 'object' ? { ...patch } : {};
+    const nextLocale = normalizeLocale(rawPatch.locale) || current.locale;
+    const localeChanged = nextLocale !== current.locale;
+    if (localeChanged && rawPatch.systemPrompt === undefined && isDefaultSystemPrompt(current.systemPrompt)) {
+      rawPatch.systemPrompt = getDefaultSystemPrompt(nextLocale);
+    }
+    const next = sanitizeSettings({ ...current, ...rawPatch, locale: nextLocale }, nextLocale);
     cached = next;
     try {
       fs.mkdirSync(path.dirname(filePath), { recursive: true });
@@ -75,13 +92,14 @@ function createSettingsStore(filePath) {
   return {
     load,
     save,
-    getDefaults: () => ({ ...DEFAULT_SETTINGS }),
+    getDefaults: (locale) => buildDefaultSettings(locale || freshLocale),
   };
 }
 
 module.exports = {
   DEFAULT_SYSTEM_PROMPT,
   DEFAULT_SETTINGS,
+  buildDefaultSettings,
   sanitizeSettings,
   createSettingsStore,
 };

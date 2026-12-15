@@ -49,7 +49,7 @@ function truncate(text, maxLen = 72) {
   return s.length > maxLen ? `${s.slice(0, maxLen - 1)}…` : s;
 }
 
-function summarizeToolName(rawName, rawInput) {
+function summarizeToolBubble(rawName, rawInput) {
   const name = String(rawName || '').trim();
   const lower = name.toLowerCase();
   const input = rawInput && typeof rawInput === 'object' ? rawInput : {};
@@ -60,21 +60,31 @@ function summarizeToolName(rawName, rawInput) {
 
   if (/(bash|shell|powershell|run_command|exec|terminal)/i.test(lower)) {
     const shortCmd = truncate(command, 28);
-    return shortCmd ? `執行指令：${shortCmd}` : '正在執行終端機指令…';
+    return shortCmd
+      ? { bubbleText: `Running: ${shortCmd}`, bubbleKey: 'agentHooks.toolShellCmd', bubbleParams: { cmd: shortCmd } }
+      : { bubbleText: 'Running terminal command…', bubbleKey: 'agentHooks.toolShell' };
   }
   if (/(edit|write|replace|patch|multi_replace)/i.test(lower)) {
-    return baseName ? `正在編輯 ${baseName}` : '正在修改程式碼…';
+    return baseName
+      ? { bubbleText: `Editing ${baseName}`, bubbleKey: 'agentHooks.toolEditFile', bubbleParams: { file: baseName } }
+      : { bubbleText: 'Editing code…', bubbleKey: 'agentHooks.toolEdit' };
   }
   if (/(read|view_file|grep|glob|find|search|list_dir)/i.test(lower)) {
-    return baseName ? `正在閱讀 ${baseName}` : '正在搜尋與閱讀程式碼…';
+    return baseName
+      ? { bubbleText: `Reading ${baseName}`, bubbleKey: 'agentHooks.toolReadFile', bubbleParams: { file: baseName } }
+      : { bubbleText: 'Searching & reading code…', bubbleKey: 'agentHooks.toolRead' };
   }
   if (/(web|fetch|browser)/i.test(lower)) {
-    return '正在查閱網路與文件…';
+    return { bubbleText: 'Browsing web & docs…', bubbleKey: 'agentHooks.toolWeb' };
   }
   if (/(test|pytest|vitest|jest)/i.test(lower)) {
-    return '正在執行測試…';
+    return { bubbleText: 'Running tests…', bubbleKey: 'agentHooks.toolTest' };
   }
-  return name ? `正在使用工具：${truncate(name, 26)}` : '正在處理任務…';
+  if (name) {
+    const shortName = truncate(name, 26);
+    return { bubbleText: `Using tool: ${shortName}`, bubbleKey: 'agentHooks.toolNamed', bubbleParams: { name: shortName } };
+  }
+  return { bubbleText: 'Working on task…', bubbleKey: 'agentHooks.toolTask' };
 }
 
 /**
@@ -140,13 +150,27 @@ export function mapHookPayloadToPetState(adapter, rawPayload) {
     const source = 'Claude Code';
     if (ev === 'SessionStart') {
       return {
-        payload: { state: 'listening', expression: 'happy', source, bubbleText: 'Claude Code 已連線，隨時待命 ✨', ttlSec: 15 },
+        payload: {
+          state: 'listening',
+          expression: 'happy',
+          source,
+          bubbleText: 'Claude Code connected, ready ✨',
+          bubbleKey: 'agentHooks.claudeConnected',
+          ttlSec: 15,
+        },
         stdout: null,
       };
     }
     if (ev === 'UserPromptSubmit') {
       return {
-        payload: { state: 'thinking', expression: 'focused', source, bubbleText: '收到新需求，正在思考方案…', ttlSec: 120 },
+        payload: {
+          state: 'thinking',
+          expression: 'focused',
+          source,
+          bubbleText: 'Got a new prompt, planning…',
+          bubbleKey: 'agentHooks.promptThinking',
+          ttlSec: 120,
+        },
         stdout: null,
       };
     }
@@ -156,7 +180,7 @@ export function mapHookPayloadToPetState(adapter, rawPayload) {
           state: 'working',
           expression: 'focused',
           source,
-          bubbleText: summarizeToolName(data.tool_name, data.tool_input),
+          ...summarizeToolBubble(data.tool_name, data.tool_input),
           ttlSec: 120,
         },
         stdout: null,
@@ -168,7 +192,8 @@ export function mapHookPayloadToPetState(adapter, rawPayload) {
           state: 'thinking',
           expression: 'focused',
           source,
-          bubbleText: '整理工具結果中…',
+          bubbleText: 'Reviewing tool output…',
+          bubbleKey: 'agentHooks.toolPost',
           ttlSec: 90,
         },
         stdout: null,
@@ -180,7 +205,16 @@ export function mapHookPayloadToPetState(adapter, rawPayload) {
           state: 'error',
           expression: 'panicked',
           source,
-          bubbleText: data.tool_name ? `${data.tool_name} 執行出錯了！` : '執行遇到錯誤，檢查中…',
+          ...(data.tool_name
+            ? {
+                bubbleText: `${data.tool_name} failed!`,
+                bubbleKey: 'agentHooks.toolFailedNamed',
+                bubbleParams: { tool: String(data.tool_name) },
+              }
+            : {
+                bubbleText: 'Hit an error, checking…',
+                bubbleKey: 'agentHooks.toolFailedGeneric',
+              }),
           ttlSec: 25,
         },
         stdout: null,
@@ -192,7 +226,8 @@ export function mapHookPayloadToPetState(adapter, rawPayload) {
           state: 'idle',
           expression: 'happy',
           source,
-          bubbleText: ev === 'Interrupt' ? '已暫停本次任務' : '這輪任務完成囉 ✨',
+          bubbleText: ev === 'Interrupt' ? 'Task paused' : 'Task complete ✨',
+          bubbleKey: ev === 'Interrupt' ? 'agentHooks.claudePaused' : 'agentHooks.claudeDone',
           ttlSec: 0,
         },
         stdout: null,
@@ -206,13 +241,27 @@ export function mapHookPayloadToPetState(adapter, rawPayload) {
     const source = 'Codex';
     if (ev === 'SessionStart') {
       return {
-        payload: { state: 'listening', expression: 'happy', source, bubbleText: 'Codex 已啟動，準備開工 ✨', ttlSec: 15 },
+        payload: {
+          state: 'listening',
+          expression: 'happy',
+          source,
+          bubbleText: 'Codex started, ready to roll ✨',
+          bubbleKey: 'agentHooks.codexStarted',
+          ttlSec: 15,
+        },
         stdout: null,
       };
     }
     if (ev === 'UserPromptSubmit' || ev === 'PreModelRequest') {
       return {
-        payload: { state: 'thinking', expression: 'focused', source, bubbleText: 'Codex 正在思考與規劃中…', ttlSec: 120 },
+        payload: {
+          state: 'thinking',
+          expression: 'focused',
+          source,
+          bubbleText: 'Codex is thinking & planning…',
+          bubbleKey: 'agentHooks.codexThinking',
+          ttlSec: 120,
+        },
         stdout: null,
       };
     }
@@ -224,7 +273,7 @@ export function mapHookPayloadToPetState(adapter, rawPayload) {
           state: 'working',
           expression: 'focused',
           source,
-          bubbleText: summarizeToolName(toolName, toolInput),
+          ...summarizeToolBubble(toolName, toolInput),
           ttlSec: 120,
         },
         stdout: null,
@@ -232,13 +281,27 @@ export function mapHookPayloadToPetState(adapter, rawPayload) {
     }
     if (ev === 'PermissionRequest') {
       return {
-        payload: { state: 'listening', expression: 'surprised', source, bubbleText: '等待你的權限確認喔！', ttlSec: 90 },
+        payload: {
+          state: 'listening',
+          expression: 'surprised',
+          source,
+          bubbleText: 'Waiting for your approval!',
+          bubbleKey: 'agentHooks.codexPermission',
+          ttlSec: 90,
+        },
         stdout: null,
       };
     }
     if (ev === 'PostToolUse') {
       return {
-        payload: { state: 'thinking', expression: 'focused', source, bubbleText: '分析執行結果中…', ttlSec: 90 },
+        payload: {
+          state: 'thinking',
+          expression: 'focused',
+          source,
+          bubbleText: 'Analyzing execution output…',
+          bubbleKey: 'agentHooks.toolPostAnalyze',
+          ttlSec: 90,
+        },
         stdout: null,
       };
     }
@@ -248,7 +311,8 @@ export function mapHookPayloadToPetState(adapter, rawPayload) {
           state: 'idle',
           expression: 'happy',
           source,
-          bubbleText: ev === 'Interrupt' ? 'Codex 已中止執行' : 'Codex 完成這輪工作囉 ✨',
+          bubbleText: ev === 'Interrupt' ? 'Codex run aborted' : 'Codex finished this turn ✨',
+          bubbleKey: ev === 'Interrupt' ? 'agentHooks.codexAborted' : 'agentHooks.codexDone',
           ttlSec: 0,
         },
         stdout: null,
@@ -265,7 +329,9 @@ export function mapHookPayloadToPetState(adapter, rawPayload) {
         state: 'idle',
         expression: 'happy',
         source,
-        bubbleText: msg ? `完成：${msg}` : 'Codex 回覆完成囉 ✨',
+        ...(msg
+          ? { bubbleText: `Done: ${msg}`, bubbleKey: 'agentHooks.codexNotifyMsg', bubbleParams: { msg } }
+          : { bubbleText: 'Codex reply complete ✨', bubbleKey: 'agentHooks.codexNotifyDone' }),
         ttlSec: 0,
       },
       stdout: null,
@@ -278,13 +344,27 @@ export function mapHookPayloadToPetState(adapter, rawPayload) {
 
     if (ev === 'SessionStart') {
       return {
-        payload: { state: 'listening', expression: 'happy', source, bubbleText: 'Antigravity 已就緒 ✨', ttlSec: 15 },
+        payload: {
+          state: 'listening',
+          expression: 'happy',
+          source,
+          bubbleText: 'Antigravity ready ✨',
+          bubbleKey: 'agentHooks.agyReady',
+          ttlSec: 15,
+        },
         stdout: {},
       };
     }
     if (ev === 'PreInvocation') {
       return {
-        payload: { state: 'thinking', expression: 'focused', source, bubbleText: 'Antigravity 深度推理中…', ttlSec: 120 },
+        payload: {
+          state: 'thinking',
+          expression: 'focused',
+          source,
+          bubbleText: 'Antigravity deep reasoning…',
+          bubbleKey: 'agentHooks.agyThinking',
+          ttlSec: 120,
+        },
         stdout: {},
       };
     }
@@ -296,7 +376,7 @@ export function mapHookPayloadToPetState(adapter, rawPayload) {
           state: 'working',
           expression: 'focused',
           source,
-          bubbleText: summarizeToolName(toolName, toolArgs),
+          ...summarizeToolBubble(toolName, toolArgs),
           ttlSec: 120,
         },
         stdout: { decision: 'allow' },
@@ -304,20 +384,24 @@ export function mapHookPayloadToPetState(adapter, rawPayload) {
     }
     if (ev === 'PostToolUse') {
       const hasErr = typeof data.error === 'string' && data.error.trim().length > 0;
+      const detail = truncate(data.toolCall?.name || data.error, 32);
       return {
         payload: hasErr
           ? {
               state: 'error',
               expression: 'panicked',
               source,
-              bubbleText: `工具出錯：${truncate(data.toolCall?.name || data.error, 32)}`,
+              bubbleText: `Tool error: ${detail}`,
+              bubbleKey: 'agentHooks.toolFailedDetail',
+              bubbleParams: { detail },
               ttlSec: 25,
             }
           : {
               state: 'thinking',
               expression: 'focused',
               source,
-              bubbleText: '正在檢視工具回傳…',
+              bubbleText: 'Inspecting tool response…',
+              bubbleKey: 'agentHooks.toolPostInspect',
               ttlSec: 90,
             },
         stdout: {},
@@ -325,7 +409,14 @@ export function mapHookPayloadToPetState(adapter, rawPayload) {
     }
     if (ev === 'PostInvocation') {
       return {
-        payload: { state: 'speaking', expression: 'happy', source, bubbleText: '正在整理回覆…', ttlSec: 30 },
+        payload: {
+          state: 'speaking',
+          expression: 'happy',
+          source,
+          bubbleText: 'Drafting reply…',
+          bubbleKey: 'agentHooks.agySpeaking',
+          ttlSec: 30,
+        },
         stdout: {},
       };
     }
@@ -334,12 +425,20 @@ export function mapHookPayloadToPetState(adapter, rawPayload) {
       const isErr = reason === 'ERROR' || Boolean(data.error && String(data.error).trim());
       return {
         payload: isErr
-          ? { state: 'error', expression: 'panicked', source, bubbleText: 'Antigravity 執行發生錯誤', ttlSec: 25 }
+          ? {
+              state: 'error',
+              expression: 'panicked',
+              source,
+              bubbleText: 'Antigravity encountered an error',
+              bubbleKey: 'agentHooks.agyError',
+              ttlSec: 25,
+            }
           : {
               state: 'idle',
               expression: 'happy',
               source,
-              bubbleText: reason === 'USER_CANCELED' ? '已取消目前任務' : 'Antigravity 任務完成 ✨',
+              bubbleText: reason === 'USER_CANCELED' ? 'Current task canceled' : 'Antigravity task complete ✨',
+              bubbleKey: reason === 'USER_CANCELED' ? 'agentHooks.agyCanceled' : 'agentHooks.agyDone',
               ttlSec: 0,
             },
         stdout: { decision: 'stop' },

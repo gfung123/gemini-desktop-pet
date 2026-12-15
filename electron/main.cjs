@@ -29,6 +29,7 @@ const { createSidecarManager } = require('./sidecarManager.cjs');
 const { createLocalServer } = require('./localServer.cjs');
 const { launchUrlInFirefox } = require('./firefoxLauncher.cjs');
 const { applyWin32FramelessStyle } = require('./win32Frameless.cjs');
+const { LOCALE_OPTIONS, detectSystemLocale, resolveLocale, t } = require('./i18n.cjs');
 
 const PREFERRED_SERVER_PORT = Number(process.env.GEMINI_PET_PORT || 18995);
 const CHAT_WIN_SIZE = { width: 340, height: 470 };
@@ -171,11 +172,25 @@ function applyOpenAtLoginSetting(openAtLogin) {
   }
 }
 
+function getCurrentLocale() {
+  return resolveLocale(runtimeState.settings?.locale);
+}
+
 function updateSettings(patch) {
+  const prev = runtimeState.settings;
   const next = settingsStore.save(patch);
   runtimeState.settings = next;
   if (patch && typeof patch.openAtLogin === 'boolean') {
     applyOpenAtLoginSetting(next.openAtLogin);
+  }
+  if (prev && prev.systemPrompt !== next.systemPrompt && sidecarManager) {
+    void sidecarManager.resetChat().catch(() => {});
+  }
+  if (tray) {
+    tray.setToolTip(t(next.locale, 'tray.tooltip'));
+  }
+  if (chatWin && !chatWin.isDestroyed()) {
+    chatWin.setTitle(t(next.locale, 'chat.windowTitle'));
   }
   sendToChat('companion:settings-changed', next);
   emitPetEvent({ type: 'settings:changed', settings: next });
@@ -456,39 +471,41 @@ function gracefulQuit() {
 
 function buildMenu() {
   const s = runtimeState.settings || { openAtLogin: false, ttsEnabled: false };
+  const locale = getCurrentLocale();
+  const tr = (key) => t(locale, key);
   return Menu.buildFromTemplate([
     {
-      label: runtimeState.chatOpen ? '收合對話視窗' : '開啟 Gemini 對話視窗',
+      label: runtimeState.chatOpen ? tr('tray.closeChat') : tr('tray.openChat'),
       click: () => setChatVisible(!runtimeState.chatOpen),
     },
     {
-      label: runtimeState.visible ? '隱藏桌寵' : '顯示桌寵',
+      label: runtimeState.visible ? tr('tray.hidePet') : tr('tray.showPet'),
       click: () => setPetVisible(!runtimeState.visible),
     },
     { type: 'separator' },
     {
-      label: '語音朗讀回覆',
+      label: tr('tray.ttsEnabled'),
       type: 'checkbox',
       checked: Boolean(s.ttsEnabled),
       click: () => updateSettings({ ttsEnabled: !s.ttsEnabled }),
     },
     {
-      label: '視線模式',
+      label: tr('tray.gazeMode'),
       submenu: [
         {
-          label: '自主為主（推薦）',
+          label: tr('tray.gazeAuto'),
           type: 'radio',
           checked: (s.gazeMode || 'auto') === 'auto',
           click: () => updateSettings({ gazeMode: 'auto' }),
         },
         {
-          label: '持續跟隨滑鼠',
+          label: tr('tray.gazeCursor'),
           type: 'radio',
           checked: s.gazeMode === 'cursor',
           click: () => updateSettings({ gazeMode: 'cursor' }),
         },
         {
-          label: '純自主不追鼠',
+          label: tr('tray.gazeAutonomous'),
           type: 'radio',
           checked: s.gazeMode === 'autonomous',
           click: () => updateSettings({ gazeMode: 'autonomous' }),
@@ -496,27 +513,36 @@ function buildMenu() {
       ],
     },
     {
-      label: '閒置日常動作（喝奶茶／滑手機／打瞌睡）',
+      label: tr('tray.idleRoutines'),
       type: 'checkbox',
       checked: s.idleRoutinesEnabled !== false,
       click: () => updateSettings({ idleRoutinesEnabled: s.idleRoutinesEnabled === false }),
     },
+    {
+      label: tr('tray.language'),
+      submenu: LOCALE_OPTIONS.map((opt) => ({
+        label: opt.label,
+        type: 'radio',
+        checked: locale === opt.id,
+        click: () => updateSettings({ locale: opt.id }),
+      })),
+    },
     { type: 'separator' },
     {
-      label: '滑鼠穿透 (Ctrl + 左鍵)',
+      label: tr('tray.clickThrough'),
       type: 'checkbox',
       checked: Boolean(runtimeState.clickThroughLocked),
       click: () => setClickThroughLocked(!runtimeState.clickThroughLocked),
     },
     {
-      label: '開機自動啟動',
+      label: tr('tray.openAtLogin'),
       type: 'checkbox',
       checked: Boolean(s.openAtLogin),
       click: () => updateSettings({ openAtLogin: !s.openAtLogin }),
     },
     { type: 'separator' },
     {
-      label: '重新偵測 Firefox Gemini 登入',
+      label: tr('tray.reloadFirefox'),
       click: async () => {
         if (!sidecarManager) return;
         const st = await sidecarManager.reloadCookies();
@@ -524,12 +550,12 @@ function buildMenu() {
       },
     },
     {
-      label: '重置位置與大小',
+      label: tr('tray.resetBounds'),
       click: () => resetWindowBounds(),
     },
     { type: 'separator' },
     {
-      label: '結束 Gemini Pet',
+      label: tr('tray.quit'),
       click: () => gracefulQuit(),
     },
   ]);
@@ -554,7 +580,7 @@ function resolveTrayIconPath() {
 function setupTray() {
   const icon = nativeImage.createFromPath(resolveTrayIconPath());
   tray = new Tray(icon);
-  tray.setToolTip('Gemini Pet · 桌面小夥伴');
+  tray.setToolTip(t(getCurrentLocale(), 'tray.tooltip'));
   rebuildTrayMenu();
   tray.on('click', () => {
     if (!runtimeState.visible) {
@@ -827,7 +853,7 @@ function createWindows(origin) {
     y: chatBounds.y,
     width: chatBounds.width,
     height: chatBounds.height,
-    title: 'Gemini 對話',
+    title: t(getCurrentLocale(), 'chat.windowTitle'),
     transparent: true,
     frame: false,
     roundedCorners: true,
@@ -871,7 +897,9 @@ app.on('second-instance', () => {
 
 app.whenReady().then(async () => {
   const userData = app.getPath('userData');
-  settingsStore = createSettingsStore(path.join(userData, 'settings.json'));
+  settingsStore = createSettingsStore(path.join(userData, 'settings.json'), {
+    defaultLocale: detectSystemLocale(app.getLocale()),
+  });
   runtimeState.settings = settingsStore.load();
   applyOpenAtLoginSetting(runtimeState.settings.openAtLogin);
 
@@ -890,6 +918,7 @@ app.whenReady().then(async () => {
     sidecarClient: sidecarManager,
     onPetEvent: emitPetEvent,
     getSystemPrompt: () => runtimeState.settings?.systemPrompt || '',
+    getLocale: () => getCurrentLocale(),
   });
 
   serverInfo = await localServer.start();

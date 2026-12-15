@@ -1,4 +1,5 @@
 import type { EmotionId } from './emotionProtocol.ts';
+import { DEFAULT_LOCALE, getMessages, type SupportedLocale } from '../i18n/index.ts';
 
 export type PetHitZone = 'head' | 'cheek' | 'body';
 
@@ -266,41 +267,18 @@ export function createPetGestureController(): PetGestureController {
   };
 }
 
-const HEADPAT_LINES = [
-  '呼嚕嚕～再多摸一下嘛 ✨',
-  '貓耳要翹起來了啦～ ♡',
-  '被這樣摸頭好安心喔！',
-  '星芒能量補充完畢 ♡',
-];
-
-const HEAD_TAP_LINES = [
-  '喵？找我有事嗎？雙擊我可以聊天喔！',
-  '點到我的貓耳了啦 ✨',
-  '嗨！今天要一起忙什麼呢？',
-];
-
-const CHEEK_TAP_LINES = [
-  '嗚…別一直戳臉頰啦！',
-  '臉頰很軟對吧…才沒有害羞呢！',
-  '再戳我就要鼓腮抗議囉～',
-];
-
-const BODY_TAP_LINES = [
-  '哇！嚇我一跳！尾巴差點炸毛了 ✨',
-  '咦？突然戳到我的星芒披風了！',
-  '隨時待命中～想聊天就雙擊我喔！',
-];
-
 export function getZoneReaction(
   zone: PetHitZone,
   kind: 'tap' | 'headpat',
-  index: number
+  index: number,
+  locale: SupportedLocale = DEFAULT_LOCALE
 ): ZoneReaction {
   const i = Math.abs(Math.floor(index));
+  const reactions = getMessages(locale).reactions;
   if (kind === 'headpat') {
     return {
       expressionId: i % 2 === 0 ? 'happy' : 'shy',
-      line: HEADPAT_LINES[i % HEADPAT_LINES.length],
+      line: reactions.headpat[i % reactions.headpat.length],
       particle: 'heart',
       impulseX: 0.4,
       impulseY: -0.25,
@@ -309,7 +287,7 @@ export function getZoneReaction(
   if (zone === 'head') {
     return {
       expressionId: 'happy',
-      line: HEAD_TAP_LINES[i % HEAD_TAP_LINES.length],
+      line: reactions.headTap[i % reactions.headTap.length],
       particle: 'heart',
       impulseX: 0.2,
       impulseY: -0.45,
@@ -318,7 +296,7 @@ export function getZoneReaction(
   if (zone === 'cheek') {
     return {
       expressionId: 'shy',
-      line: CHEEK_TAP_LINES[i % CHEEK_TAP_LINES.length],
+      line: reactions.cheekTap[i % reactions.cheekTap.length],
       particle: 'sparkle',
       impulseX: -0.35,
       impulseY: 0.1,
@@ -326,7 +304,7 @@ export function getZoneReaction(
   }
   return {
     expressionId: 'surprised',
-    line: BODY_TAP_LINES[i % BODY_TAP_LINES.length],
+    line: reactions.bodyTap[i % reactions.bodyTap.length],
     particle: 'star',
     impulseX: 0.55,
     impulseY: -0.55,

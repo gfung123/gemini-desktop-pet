@@ -39,6 +39,8 @@ export interface SpeechSettings {
   lipSpeed: number;
   /** 浏览器音色 voiceURI，空串表示自动匹配 */
   voiceURI: string;
+  /** 首选语言标签（如 zh-TW / zh-CN / en-US / ja-JP），在未指定 voiceURI 时作为自动匹配偏好 */
+  preferredLang?: string;
   cloudBaseUrl: string;
   cloudApiKey: string;
   cloudModel: string;
@@ -139,9 +141,17 @@ function loadSettings(): SpeechSettings {
   }
 }
 
-function detectLang(text: string): string {
+function detectLang(text: string, preferredLang?: string): string {
   if (/[\u3040-\u30ff]/.test(text)) return 'ja-JP';
-  if (/[\u3400-\u9fff\uf900-\ufaff]/.test(text)) return 'zh-CN';
+  if (/[\u3400-\u9fff\uf900-\ufaff]/.test(text)) {
+    if (preferredLang && preferredLang.toLowerCase().startsWith('zh-')) {
+      return preferredLang;
+    }
+    return 'zh-CN';
+  }
+  if (preferredLang && preferredLang.toLowerCase().startsWith('en')) {
+    return preferredLang;
+  }
   return 'en-US';
 }
 
@@ -453,10 +463,13 @@ export class SpeechEngine {
       if (exact) return exact;
     }
 
-    const lang = detectLang(text).slice(0, 2).toLowerCase();
+    const fullLang = detectLang(text, this.settings.preferredLang).toLowerCase();
+    const baseLang = fullLang.slice(0, 2);
     return (
-      voices.find((v) => v.lang.toLowerCase().startsWith(lang) && v.localService) ??
-      voices.find((v) => v.lang.toLowerCase().startsWith(lang)) ??
+      voices.find((v) => v.lang.toLowerCase() === fullLang && v.localService) ??
+      voices.find((v) => v.lang.toLowerCase() === fullLang) ??
+      voices.find((v) => v.lang.toLowerCase().startsWith(baseLang) && v.localService) ??
+      voices.find((v) => v.lang.toLowerCase().startsWith(baseLang)) ??
       null
     );
   }
@@ -598,7 +611,7 @@ export class SpeechEngine {
     const utter = new SpeechSynthesisUtterance(chunk.text);
     const voice = this.pickVoice(chunk.text);
     if (voice) utter.voice = voice;
-    utter.lang = voice?.lang ?? detectLang(chunk.text);
+    utter.lang = voice?.lang ?? detectLang(chunk.text, this.settings.preferredLang);
     utter.rate = clamp(this.settings.rate, 0.5, 2);
     utter.pitch = clamp(this.settings.pitch, 0.5, 2);
     utter.volume = 1;

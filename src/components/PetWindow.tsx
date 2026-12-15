@@ -26,6 +26,13 @@ import {
   type PetHitZone,
 } from '../pet/hitZones';
 import { DEFAULT_PET_SETTINGS, type PetUserSettings } from '../pet/petSettings';
+import {
+  DEFAULT_LOCALE,
+  getMessages,
+  localeToSpeechLang,
+  resolveLocale,
+  type SupportedLocale,
+} from '../i18n/index';
 import type { EmotionId } from '../pet/emotionProtocol';
 import type { AgentSemanticState } from '../types/agentDriver';
 import { createAutonomousPetController } from '../pet/autonomousMotion';
@@ -67,15 +74,6 @@ const PET_RENDER_OPTIONS: RenderOptions = {
   zoom: 1.06,
   panX: 0,
   panY: -0.04,
-};
-
-const AGENT_STATE_BADGE: Record<AgentSyncSnapshot['state'], string> = {
-  idle: '',
-  listening: '聆聽中',
-  thinking: '思考中',
-  speaking: '回覆中',
-  working: '執行任務中',
-  error: '發生錯誤',
 };
 
 const VISEME_TARGETS: Record<Viseme, { open: number; form: number; funnel: number; pucker: number }> = {
@@ -143,6 +141,7 @@ export function PetWindow() {
   const [agentStatus, setAgentStatus] = useState<AgentSyncSnapshot | null>(null);
   const [hoverZone, setHoverZone] = useState<PetHitZone>('body');
   const [particles, setParticles] = useState<FloatingParticle[]>([]);
+  const [locale, setLocale] = useState<SupportedLocale>(DEFAULT_LOCALE);
 
   const settingsRef = useRef<PetUserSettings>({ ...DEFAULT_PET_SETTINGS });
   const hoveredRef = useRef(false);
@@ -297,6 +296,7 @@ export function PetWindow() {
         engine: 'browser',
         rate: settings.ttsRate,
         voiceURI: settings.ttsVoiceURI,
+        preferredLang: localeToSpeechLang(settings.locale),
       });
       void speechRef.current.speak(clean);
       return;
@@ -314,7 +314,12 @@ export function PetWindow() {
   useEffect(() => {
     document.title = '';
     void window.standalonePetAPI?.getSettings().then((s) => {
-      if (s) settingsRef.current = s;
+      if (s) {
+        settingsRef.current = s;
+        const loc = resolveLocale(s.locale);
+        setLocale(loc);
+        document.documentElement.lang = loc;
+      }
     });
     void fetch('/api/agent/status')
       .then((res) => (res.ok ? res.json() : null))
@@ -577,7 +582,7 @@ export function PetWindow() {
         }
         if (now - lastHeadpatLineAtRef.current > 2400) {
           lastHeadpatLineAtRef.current = now;
-          const rx = getZoneReaction('head', 'headpat', reactionCounterRef.current++);
+          const rx = getZoneReaction('head', 'headpat', reactionCounterRef.current++, settingsRef.current.locale);
           triggerExpression(rx.expressionId, 2800);
           showBubble(rx.line, 2600);
         }
@@ -609,7 +614,7 @@ export function PetWindow() {
       }
       if (action.type === 'tap') {
         autonomousRef.current.recordInteraction(performance.now());
-        const rx = getZoneReaction(action.zone, 'tap', reactionCounterRef.current++);
+        const rx = getZoneReaction(action.zone, 'tap', reactionCounterRef.current++, settingsRef.current.locale);
         triggerExpression(rx.expressionId, 2800);
         externalForceRef.current.impulseX = rx.impulseX;
         externalForceRef.current.impulseY = rx.impulseY;
@@ -662,7 +667,8 @@ export function PetWindow() {
     const offAction = api.onMainAction((action: StandalonePetMainAction) => {
       if (action.type === 'lock-changed') {
         setClickThroughLocked(action.locked);
-        showToast(action.locked ? '已開啟穿透（Ctrl + 左鍵解鎖）' : '已解鎖桌寵互動');
+        const petMsg = getMessages(settingsRef.current.locale).pet;
+        showToast(action.locked ? petMsg.lockEnabledToast : petMsg.lockDisabledToast);
       } else if (action.type === 'before-quit') {
         speechRef.current.stop();
       }
@@ -671,12 +677,15 @@ export function PetWindow() {
     const offEvent = api.onPetEvent((ev: CompanionPetEvent) => {
       if (ev.type === 'settings:changed') {
         settingsRef.current = ev.settings;
+        const loc = resolveLocale(ev.settings.locale);
+        setLocale(loc);
+        document.documentElement.lang = loc;
         if (!ev.settings.ttsEnabled) speechRef.current.stop();
       } else if (ev.type === 'chat:thinking') {
         autonomousRef.current.recordInteraction(performance.now());
         chatThinkingRef.current = true;
         triggerExpression('focused', 12000);
-        showBubble('思考中…', 12000);
+        showBubble(getMessages(settingsRef.current.locale).pet.thinkingBubble, 12000);
       } else if (ev.type === 'chat:reply') {
         autonomousRef.current.recordInteraction(performance.now());
         chatThinkingRef.current = false;
@@ -689,12 +698,12 @@ export function PetWindow() {
         autonomousRef.current.recordInteraction(performance.now());
         chatThinkingRef.current = false;
         triggerExpression('shy', 3500);
-        showBubble('請先在 Firefox 登入 Gemini 喔 ✨', 4200);
+        showBubble(getMessages(settingsRef.current.locale).pet.authRequiredBubble, 4200);
       } else if (ev.type === 'chat:error') {
         autonomousRef.current.recordInteraction(performance.now());
         chatThinkingRef.current = false;
         triggerExpression('sleepy', 3000);
-        showBubble('剛剛訊號有點飄，再跟我說一次好嗎？', 3600);
+        showBubble(getMessages(settingsRef.current.locale).pet.chatErrorBubble, 3600);
       } else if (ev.type === 'agent:state') {
         const prevState = prevIpcAgentStateRef.current;
         prevIpcAgentStateRef.current = ev.agent.state;
@@ -723,7 +732,7 @@ export function PetWindow() {
       } else if (ev.type === 'pet:preview-routine') {
         const guard = resolveRoutinePreviewGuard(agentSemanticStateRef.current, ev.activity);
         if (!guard.allowed) {
-          showToast('AI Agent 執行中，請先按「重置待命」再預覽日常動作');
+          showToast(getMessages(settingsRef.current.locale).pet.agentActivePreviewToast);
           return;
         }
         autonomousRef.current.triggerPreview(ev.activity, performance.now(), 25);
@@ -1089,12 +1098,21 @@ export function PetWindow() {
     }
   };
 
+  const msg = getMessages(locale);
+  const agentStateBadge: Record<AgentSyncSnapshot['state'], string> = {
+    idle: '',
+    listening: msg.agentStates.petBadge.listening,
+    thinking: msg.agentStates.petBadge.thinking,
+    speaking: msg.agentStates.petBadge.speaking,
+    working: msg.agentStates.petBadge.working,
+    error: msg.agentStates.petBadge.error,
+  };
   const showControls = hovered && !clickThroughLocked && !loading;
   const agentBadgeText =
     agentStatus && agentStatus.state !== 'idle'
-      ? `${agentStatus.source ? `${agentStatus.source} · ` : ''}${AGENT_STATE_BADGE[agentStatus.state] || agentStatus.state}`
+      ? `${agentStatus.source ? `${agentStatus.source} · ` : ''}${agentStateBadge[agentStatus.state] || agentStatus.state}`
       : null;
-  const badgeText = ctrlUnlockReady ? 'Ctrl + 左鍵 解鎖穿透' : toastText || agentBadgeText;
+  const badgeText = ctrlUnlockReady ? msg.pet.ctrlUnlockHint : toastText || agentBadgeText;
 
   return (
     <div
@@ -1161,7 +1179,7 @@ export function PetWindow() {
             e.stopPropagation();
             window.standalonePetAPI?.toggleChat();
           }}
-          title="與 Gemini 對話（或雙擊角色）"
+          title={msg.pet.chatBtnTitle}
           className="w-7 h-7 rounded-full flex items-center justify-center text-white shadow-md hover:scale-105 transition cursor-pointer"
           style={{
             background: 'linear-gradient(135deg, rgba(124,108,246,0.92), rgba(99,102,241,0.92))',
@@ -1176,7 +1194,7 @@ export function PetWindow() {
             e.stopPropagation();
             window.standalonePetAPI?.setClickThroughLocked(true);
           }}
-          title="鎖定滑鼠穿透（Ctrl + 左鍵解鎖）"
+          title={msg.pet.lockBtnTitle}
           className="w-7 h-7 rounded-full flex items-center justify-center text-slate-100 shadow-md hover:scale-105 transition cursor-pointer"
           style={{
             background: 'rgba(15, 23, 42, 0.72)',
@@ -1210,7 +1228,7 @@ export function PetWindow() {
         onPointerUp={handleResizePointerUp}
         onPointerCancel={handleResizePointerUp}
         onLostPointerCapture={handleResizePointerUp}
-        title="拖曳縮放桌寵大小"
+        title={msg.pet.resizeGripTitle}
         className={`fixed bottom-1.5 right-1.5 z-30 w-4 h-4 rounded flex items-end justify-end p-0.5 cursor-nwse-resize transition-opacity duration-200 ${
           showControls ? 'opacity-65 hover:opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
         }`}

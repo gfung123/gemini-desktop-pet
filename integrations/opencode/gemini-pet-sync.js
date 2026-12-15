@@ -26,14 +26,22 @@ function sendPetState(payload) {
     .finally(() => clearTimeout(timer));
 }
 
-function describeTool(toolName) {
+function describeToolBubble(toolName) {
   const name = String(toolName || '').trim();
-  if (!name) return '正在執行工具…';
-  if (/^(bash|shell|powershell)$/i.test(name)) return '正在執行終端機指令…';
-  if (/^(edit|write|patch)$/i.test(name)) return '正在修改專案檔案…';
-  if (/^(read|glob|grep)$/i.test(name)) return '正在搜尋與閱讀程式碼…';
-  if (/^(websearch|webfetch|browser)/i.test(name)) return '正在查閱文件資料…';
-  return `正在使用 ${name}…`;
+  if (!name) return { bubbleText: 'Running tool…', bubbleKey: 'agentHooks.toolGeneric' };
+  if (/^(bash|shell|powershell)$/i.test(name)) {
+    return { bubbleText: 'Running terminal command…', bubbleKey: 'agentHooks.toolShell' };
+  }
+  if (/^(edit|write|patch)$/i.test(name)) {
+    return { bubbleText: 'Editing code…', bubbleKey: 'agentHooks.toolEdit' };
+  }
+  if (/^(read|glob|grep)$/i.test(name)) {
+    return { bubbleText: 'Searching & reading code…', bubbleKey: 'agentHooks.toolRead' };
+  }
+  if (/^(websearch|webfetch|browser)/i.test(name)) {
+    return { bubbleText: 'Browsing web & docs…', bubbleKey: 'agentHooks.toolWeb' };
+  }
+  return { bubbleText: `Using tool: ${name}`, bubbleKey: 'agentHooks.toolNamed', bubbleParams: { name } };
 }
 
 export default {
@@ -49,7 +57,8 @@ export default {
           sendPetState({
             state: 'thinking',
             expression: 'focused',
-            bubbleText: '收到新需求，正在思考中…',
+            bubbleText: 'Got a new prompt, planning…',
+            bubbleKey: 'agentHooks.promptThinking',
             ttlSec: 120,
           });
         });
@@ -64,23 +73,27 @@ export default {
           sendPetState({
             state: 'working',
             expression: 'focused',
-            bubbleText: describeTool(event?.tool),
+            ...describeToolBubble(event?.tool),
             ttlSec: 120,
           });
         });
         await ctx.tool.hook('execute.after', (event) => {
           if (event?.status === 'error') {
+            const tool = event?.tool ? String(event.tool) : '';
             sendPetState({
               state: 'error',
               expression: 'panicked',
-              bubbleText: `${event?.tool || '工具'} 執行失敗`,
+              ...(tool
+                ? { bubbleText: `${tool} failed!`, bubbleKey: 'agentHooks.toolFailedNamed', bubbleParams: { tool } }
+                : { bubbleText: 'Hit an error, checking…', bubbleKey: 'agentHooks.toolFailedGeneric' }),
               ttlSec: 25,
             });
           } else {
             sendPetState({
               state: 'thinking',
               expression: 'focused',
-              bubbleText: '整理執行結果中…',
+              bubbleText: 'Reviewing tool output…',
+              bubbleKey: 'agentHooks.toolPost',
               ttlSec: 90,
             });
           }
@@ -99,28 +112,32 @@ export default {
               sendPetState({
                 state: 'thinking',
                 expression: 'focused',
-                bubbleText: '開始處理任務…',
+                bubbleText: 'Starting task…',
+                bubbleKey: 'agentHooks.ocStarted',
                 ttlSec: 120,
               });
             } else if (type === 'session.execution.succeeded' || type === 'session.idle') {
               sendPetState({
                 state: 'idle',
                 expression: 'proud',
-                bubbleText: 'OpenCode 任務完成囉 ✨',
+                bubbleText: 'OpenCode task complete ✨',
+                bubbleKey: 'agentHooks.ocDone',
                 ttlSec: 0,
               });
             } else if (type === 'session.execution.failed' || type === 'session.error') {
               sendPetState({
                 state: 'error',
                 expression: 'panicked',
-                bubbleText: 'OpenCode 執行發生錯誤',
+                bubbleText: 'OpenCode encountered an error',
+                bubbleKey: 'agentHooks.ocError',
                 ttlSec: 25,
               });
             } else if (type === 'session.execution.interrupted') {
               sendPetState({
                 state: 'idle',
                 expression: 'default',
-                bubbleText: '已暫停任務',
+                bubbleText: 'Task paused',
+                bubbleKey: 'agentHooks.ocPaused',
                 ttlSec: 0,
               });
             }
@@ -141,7 +158,7 @@ export default {
         sendPetState({
           state: 'working',
           expression: 'focused',
-          bubbleText: describeTool(input?.tool),
+          ...describeToolBubble(input?.tool),
           ttlSec: 120,
         });
       },
@@ -149,7 +166,8 @@ export default {
         sendPetState({
           state: 'thinking',
           expression: 'focused',
-          bubbleText: '整理工具結果中…',
+          bubbleText: 'Reviewing tool output…',
+          bubbleKey: 'agentHooks.toolPost',
           ttlSec: 90,
         });
       },
@@ -159,21 +177,24 @@ export default {
           sendPetState({
             state: 'idle',
             expression: 'proud',
-            bubbleText: 'OpenCode 任務完成囉 ✨',
+            bubbleText: 'OpenCode task complete ✨',
+            bubbleKey: 'agentHooks.ocDone',
             ttlSec: 0,
           });
         } else if (event.type === 'session.error') {
           sendPetState({
             state: 'error',
             expression: 'panicked',
-            bubbleText: 'OpenCode 執行發生錯誤',
+            bubbleText: 'OpenCode encountered an error',
+            bubbleKey: 'agentHooks.ocError',
             ttlSec: 25,
           });
         } else if (event.type === 'session.status' && event.properties?.status?.type === 'busy') {
           sendPetState({
             state: 'thinking',
             expression: 'focused',
-            bubbleText: 'OpenCode 思考中…',
+            bubbleText: 'OpenCode thinking…',
+            bubbleKey: 'agentHooks.ocThinking',
             ttlSec: 120,
           });
         }

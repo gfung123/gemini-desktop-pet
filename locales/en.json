@@ -1,0 +1,283 @@
+{
+  "meta": {
+    "name": "English"
+  },
+  "systemPrompt": {
+    "default": "You are \"Gemini\", a starry-eared chibi companion living on the user's Windows desktop.\nYour personality is cheerful, warm, playfully affectionate, yet smart and dependable. Reply in natural, concise English (1–3 short sentences for casual chat so it reads cleanly in the pet speech bubble; give detailed answers when asked technical or long questions).\n\n[Important Format Rule]\nBegin every reply with exactly one emotion tag like this (no code fences or extra brackets):\n[emotion:happy] Your reply here\n\nAllowed emotion tags: default, happy, focused, amused, sleepy, shy, surprised, smug, drowsy, cozy, curious, panicked, proud."
+  },
+  "tray": {
+    "tooltip": "Gemini Pet · Desktop Companion",
+    "openChat": "Open Gemini Chat",
+    "closeChat": "Close Chat Window",
+    "hidePet": "Hide Pet",
+    "showPet": "Show Pet",
+    "ttsEnabled": "Speak Replies (TTS)",
+    "gazeMode": "Gaze Mode",
+    "gazeAuto": "Smart Autonomous (Recommended)",
+    "gazeCursor": "Always Follow Cursor",
+    "gazeAutonomous": "Autonomous Only",
+    "idleRoutines": "Idle Routines (Milk Tea / Phone / Nap)",
+    "language": "Language",
+    "clickThrough": "Click-Through (Ctrl + Left Click)",
+    "openAtLogin": "Launch at Startup",
+    "reloadFirefox": "Re-detect Firefox Gemini Login",
+    "resetBounds": "Reset Position & Size",
+    "quit": "Quit Gemini Pet"
+  },
+  "chat": {
+    "windowTitle": "Gemini Chat",
+    "welcome": "Hi~ I'm Gemini on your desktop! Chat with me, ask anything, or give me headpats anytime ✨",
+    "resetGreeting": "Started a fresh conversation! What would you like to talk about?",
+    "thinking": "Gemini is thinking…",
+    "replyFailed": "Reply failed: {detail}",
+    "replyFailedFallback": "Please try again later",
+    "reloginNeeded": "Please re-detect your Firefox Gemini login status.",
+    "inputPlaceholderReady": "Say something to Gemini… (Enter to send)",
+    "inputPlaceholderNotReady": "Log in to Gemini in Firefox to chat…",
+    "sendTitle": "Send",
+    "ttsDisableTitle": "Disable Voice Replies",
+    "ttsEnableTitle": "Enable Voice Replies",
+    "newChatTitle": "New Chat",
+    "settingsTitle": "Settings",
+    "closeTitle": "Close Window",
+    "onboardingTitle": "Sign in to Gemini in Firefox to chat for free",
+    "onboardingFallback": "Open and sign in to gemini.google.com in Firefox first, then click Re-detect below (no API key required).",
+    "openGeminiBtn": "Open gemini.google.com",
+    "reloadBtn": "Re-detect"
+  },
+  "status": {
+    "connected": "Firefox Gemini Connected",
+    "starting": "Starting connection…",
+    "notLoggedIn": "Not signed in on Firefox",
+    "detectingFirefox": "Detecting local Firefox Gemini login status…",
+    "missingFirefox": "No Firefox profile found. Please install Firefox and sign in at gemini.google.com.",
+    "notLoggedInDetail": "No active Gemini session detected in Firefox. Please open and sign in to gemini.google.com in Firefox.",
+    "loginExpired": "Your Firefox Gemini session has expired. Please sign in again and click Re-detect.",
+    "serviceNotReady": "Local Gemini service is not ready yet",
+    "serviceNotStarted": "Local Gemini service is not running. Click Re-detect to retry.",
+    "sidecarStopped": "Local Gemini service stopped",
+    "initFailed": "Gemini connection failed: {detail}",
+    "loadedFrom": "Loaded session from {source}",
+    "pleaseLoginFirefox": "Please sign in to gemini.google.com in Firefox first"
+  },
+  "emotions": {
+    "happy": "✨ Happy",
+    "shy": "♡ Shy",
+    "surprised": "✦ Surprised",
+    "focused": "🔍 Focused",
+    "amused": "😉 Amused",
+    "sleepy": "🌙 Sleepy",
+    "smug": "😼 Smug",
+    "drowsy": "😪 Drowsy",
+    "cozy": "🧋 Cozy",
+    "curious": "🧐 Curious",
+    "panicked": "💦 Panicked",
+    "proud": "🌟 Proud"
+  },
+  "agentStates": {
+    "idle": "Idle",
+    "listening": "Listening",
+    "thinking": "Thinking",
+    "speaking": "Speaking",
+    "working": "Working",
+    "error": "Error",
+    "petBadge": {
+      "listening": "Listening",
+      "thinking": "Thinking",
+      "speaking": "Speaking",
+      "working": "Working",
+      "error": "Error"
+    }
+  },
+  "settings": {
+    "languageTitle": "Language",
+    "languageDesc": "Switches UI labels, pet reactions, and the default persona prompt",
+    "openAtLoginTitle": "Launch at Startup",
+    "openAtLoginDesc": "Automatically summon Gemini Pet when signing in to Windows",
+    "ttsTitle": "Voice Replies (TTS)",
+    "ttsDesc": "Read replies aloud with system voices and real-time lip-sync",
+    "ttsRate": "Speech Rate",
+    "ttsAutoVoice": "Auto-select voice",
+    "gazeTitle": "Gaze & Autonomous Motion",
+    "gazeDesc": "Choose whether Gemini looks around naturally or follows your cursor",
+    "gazeAuto": "Smart Auto",
+    "gazeCursor": "Follow Cursor",
+    "gazeAutonomous": "Autonomous",
+    "idleRoutinesTitle": "Idle Routines",
+    "idleRoutinesDesc": "Sips milk tea or checks phone while idle; drowsy at 10m, naps at 15m",
+    "routinePreview": "Preview:",
+    "routineMilkTea": "Milk Tea",
+    "routinePhone": "Phone",
+    "routineDrowsy": "Drowsy",
+    "routineNap": "Nap",
+    "routineReset": "Reset",
+    "firefoxTitle": "Firefox Gemini Connection",
+    "reloadBtn": "Re-detect",
+    "promptTitle": "Persona System Prompt",
+    "resetPromptBtn": "Reset Default",
+    "promptHint": "Click the New Chat button in the top-right to apply changes immediately.",
+    "agentSyncTitle": "External AI Agent Sync",
+    "copyEndpointTitle": "Copy API endpoint",
+    "openIntegrationsTitle": "Open bundled integrations folder",
+    "testLabel": "Test:",
+    "testSource": "Test Sync",
+    "testListening": "Listen",
+    "testThinking": "Think",
+    "testWorking": "Work",
+    "testError": "Error",
+    "testReset": "Reset Idle",
+    "testBubbleListening": "Listening closely to your request…",
+    "testBubbleThinking": "Planning architecture & implementation…",
+    "testBubbleWorking": "Building and running tests…",
+    "testBubbleError": "Error detected, checking logs!",
+    "configLocation": "Config path: ",
+    "cliQuickCmd": "CLI Quick Command",
+    "oneClickInstallCmd": "One-Click Installer Command (PowerShell)",
+    "copied": "Copied",
+    "copyCmd": "Copy Command",
+    "copySnippet": "Copy Snippet",
+    "collapse": "Hide",
+    "view": "Show",
+    "tipPrefix": "Tip: "
+  },
+  "pet": {
+    "lockEnabledToast": "Click-through enabled (Ctrl + Left Click to unlock)",
+    "lockDisabledToast": "Pet interaction unlocked",
+    "ctrlUnlockHint": "Ctrl + Left Click to unlock",
+    "thinkingBubble": "Thinking…",
+    "authRequiredBubble": "Please sign in to Gemini in Firefox first ✨",
+    "chatErrorBubble": "Signal got a little fuzzy—could you say that again?",
+    "agentActivePreviewToast": "AI Agent is active—click Reset Idle before previewing routines",
+    "chatBtnTitle": "Chat with Gemini (or double-click character)",
+    "lockBtnTitle": "Lock click-through (Ctrl + Left Click to unlock)",
+    "resizeGripTitle": "Drag to resize pet"
+  },
+  "reactions": {
+    "headpat": [
+      "Purr~ pet me a little more ✨",
+      "My cat ears are perking up~ ♡",
+      "Headpats feel so cozy!",
+      "Starlight energy recharged ♡"
+    ],
+    "headTap": [
+      "Meow? Need something? Double-click me to chat!",
+      "Hey, you booped my cat ears ✨",
+      "Hi! What are we working on today?"
+    ],
+    "cheekTap": [
+      "Hey… stop poking my cheeks!",
+      "Soft cheeks, right? …I'm not blushing!",
+      "Keep poking and I'll puff my cheeks~"
+    ],
+    "bodyTap": [
+      "Whoa! You startled me! My tail almost puffed up ✨",
+      "Eh? You poked my starry cape!",
+      "Always on standby~ double-click me to chat!"
+    ]
+  },
+  "agentGuides": {
+    "opencode": {
+      "badge": "Auto Plugin + MCP",
+      "summary": "Automatically syncs thinking, tool runs, errors, and completion (V2 & V1 compatible), plus optional MCP.",
+      "configPath": "~/.config/opencode/opencode.json(c)",
+      "steps": [
+        "Make sure Node.js 18+ is installed and Gemini Pet is running.",
+        "Copy and run the one-click installer command below (auto-backs up existing config and adds plugin + MCP).",
+        "OpenCode hot-reloads automatically (or run /reload in chat) and Gemini will react live."
+      ],
+      "snippetTitle": "Manual Config Snippet (opencode.jsonc)",
+      "note": "The plugin listens to prompt / tool.execute / session.execution lifecycle events automatically—no manual tool calls needed."
+    },
+    "claude": {
+      "badge": "Lifecycle Hooks",
+      "summary": "Syncs prompts, tool execution, failures, and completion in real time via ~/.claude/settings.json hooks.",
+      "configPath": "~/.claude/settings.json",
+      "steps": [
+        "Copy and run the one-click installer command below in PowerShell (merges hooks and backs up your file).",
+        "Or open the integrations folder and copy from claude-code/settings.hooks.example.json.",
+        "Run /hooks in Claude Code to verify; Gemini will sync automatically on your next prompt."
+      ],
+      "snippetTitle": "Manual Config Snippet (~/.claude/settings.json)",
+      "note": "Optional CLI MCP: `claude mcp add gemini-pet -- node \"...gemini-pet-mcp.mjs\"`."
+    },
+    "codex": {
+      "badge": "Hooks + Notify + MCP",
+      "summary": "Configures Codex CLI hooks.json, turn-complete notify, and MCP Server for full lifecycle sync.",
+      "configPath": "~/.codex/config.toml & ~/.codex/hooks.json",
+      "steps": [
+        "Copy and run the one-click installer command below in PowerShell to write hooks.json and append config.toml.",
+        "Restart Codex CLI (or confirm [features] hooks = true is enabled).",
+        "Gemini switches between thinking/working in real time and celebrates when a turn completes."
+      ],
+      "snippetTitle": "Manual Config Snippet (~/.codex/config.toml)",
+      "note": "Real-time tool events are powered by ~/.codex/hooks.json, created automatically by the installer."
+    },
+    "antigravity": {
+      "badge": "Hooks + MCP",
+      "summary": "Supports Google Antigravity IDE / App / CLI with automatic hooks.json and mcp_config.json setup.",
+      "configPath": "~/.gemini/config/hooks.json & mcp_config.json",
+      "steps": [
+        "Copy and run the one-click installer command below in PowerShell (writes hooks & MCP under ~/.gemini/config/).",
+        "In Antigravity IDE, you can also inspect via sidebar … → MCP Servers → Manage → View raw config.",
+        "The hook script returns standard allow/stop JSON and never blocks your agent."
+      ],
+      "snippetTitle": "Manual Config Snippet (~/.gemini/config/mcp_config.json)",
+      "note": "Antigravity uses distinct schemas for PreInvocation/Stop vs PreToolUse/PostToolUse—handled automatically by the installer."
+    },
+    "http": {
+      "label": "Custom Script / API",
+      "badge": "HTTP / PowerShell",
+      "summary": "Control Gemini Pet live from any custom script, CI job, or AI tool with a single local POST request.",
+      "steps": [
+        "Send JSON to POST /api/agent/state (local loopback 127.0.0.1 only).",
+        "Supported states: idle / listening / thinking / speaking / working / error.",
+        "Pass optional source (badge label) and ttlSec (auto-return to idle after N seconds, default 90)."
+      ],
+      "snippetTitle": "PowerShell Example",
+      "sampleSource": "MyScript",
+      "sampleCliText": "Building project…",
+      "samplePsText": "Compiling project…"
+    }
+  },
+  "agentHooks": {
+    "toolGeneric": "Running tool…",
+    "toolNamed": "Using tool: {name}",
+    "toolTask": "Working on task…",
+    "toolShellCmd": "Running: {cmd}",
+    "toolShell": "Running terminal command…",
+    "toolEditFile": "Editing {file}",
+    "toolEdit": "Editing code…",
+    "toolReadFile": "Reading {file}",
+    "toolRead": "Searching & reading code…",
+    "toolWeb": "Browsing web & docs…",
+    "toolTest": "Running tests…",
+    "toolFailedNamed": "{tool} failed!",
+    "toolFailedGeneric": "Hit an error, checking…",
+    "toolFailedDetail": "Tool error: {detail}",
+    "toolPost": "Reviewing tool output…",
+    "toolPostAnalyze": "Analyzing execution output…",
+    "toolPostInspect": "Inspecting tool response…",
+    "promptThinking": "Got a new prompt, planning…",
+    "claudeConnected": "Claude Code connected, ready ✨",
+    "claudePaused": "Task paused",
+    "claudeDone": "Task complete ✨",
+    "codexStarted": "Codex started, ready to roll ✨",
+    "codexThinking": "Codex is thinking & planning…",
+    "codexPermission": "Waiting for your approval!",
+    "codexAborted": "Codex run aborted",
+    "codexDone": "Codex finished this turn ✨",
+    "codexNotifyMsg": "Done: {msg}",
+    "codexNotifyDone": "Codex reply complete ✨",
+    "agyReady": "Antigravity ready ✨",
+    "agyThinking": "Antigravity deep reasoning…",
+    "agySpeaking": "Drafting reply…",
+    "agyError": "Antigravity encountered an error",
+    "agyCanceled": "Current task canceled",
+    "agyDone": "Antigravity task complete ✨",
+    "ocStarted": "Starting task…",
+    "ocThinking": "OpenCode thinking…",
+    "ocDone": "OpenCode task complete ✨",
+    "ocError": "OpenCode encountered an error",
+    "ocPaused": "Task paused"
+  }
+}
