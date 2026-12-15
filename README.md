@@ -10,7 +10,7 @@ https://github.com/user-attachments/assets/b71de59b-fc11-4049-9d88-16c4e4dd1d84
 
 前往 **[GitHub Releases（最新版本）](https://github.com/gfung123/gemini-desktop-pet/releases/latest)** 下載：
 
-1. 下載並執行 **`Gemini-Pet-Setup-1.2.0.exe`** 安裝（或下載免安裝版 **`Gemini-Pet-1.2.0-win.zip`**，解壓後直接執行 `Gemini Pet.exe`）。
+1. 下載並執行 **`Gemini-Pet-Setup-1.2.1.exe`** 安裝（或下載免安裝版 **`Gemini-Pet-1.2.1-win.zip`**，解壓後直接執行 `Gemini Pet.exe`）。
    - > **Windows SmartScreen 提示**：因未購買付費程式碼簽章憑證，首次執行若跳出「Windows 已保護您的電腦」，請點選「**其他資訊 → 仍要執行**」。
 2. 雙擊桌面上的 **Gemini**（或點角色右側紫色按鈕）即可展開對話視窗。
 3. 確認電腦上的 **Firefox 瀏覽器**已登入 <https://gemini.google.com>（若未登入，對話視窗會顯示引導卡片，登入後點「**重新偵測**」即可免費開始聊天）。
@@ -71,8 +71,8 @@ npm run dist:win
 ```
 
 打包產物位於 `release/`：
-- `Gemini-Pet-Setup-1.2.0.exe`（Windows 安裝檔）
-- `Gemini-Pet-1.2.0-win.zip`（免安裝便攜版）
+- `Gemini-Pet-Setup-1.2.1.exe`（Windows 安裝檔）
+- `Gemini-Pet-1.2.1-win.zip`（免安裝便攜版）
 
 ---
 
